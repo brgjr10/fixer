@@ -7,7 +7,6 @@ services:
       - "7678:80"
     volumes:
       - /DATA/AppData/sortie/frontend:/usr/share/nginx/html:ro
-      - /DATA/AppData/sortie/data/issues.json:/usr/share/nginx/html/issues.json:ro
     restart: unless-stopped
   backend:
     image: python:3.11-slim
@@ -17,7 +16,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY}
     volumes:
       - /DATA/AppData/sortie/worker.py:/app/worker.py:ro
-      - /DATA/AppData/sortie/data:/data
+      - /DATA/AppData/sortie/frontend:/frontend
       - /tmp/kilo/sortie-build-opencode/sortie:/usr/local/bin/opencode:ro
     restart: unless-stopped
 networks:

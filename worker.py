@@ -12,7 +12,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-ISSUES_FILE = Path("/data/issues.json")
+ISSUES_FILE = Path("/frontend/issues.json")
 OPENCODE_CMD = "opencode"
 MODEL = "groq/openai/gpt-oss-20b"
 MAX_TURNS = 5
