@@ -9,6 +9,8 @@ import subprocess
 import time
 import os
 import sys
+import urllib.request
+import json as _json
 from datetime import datetime
 from pathlib import Path
 
@@ -17,6 +19,7 @@ OPENCODE_CMD = "opencode"
 MODEL = "groq/openai/gpt-oss-20b"
 MAX_TURNS = 5
 POLL_INTERVAL = 15  # seconds
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 
 SYSTEM_PROMPT = """You are a senior software engineer. Resolve the issue.
 
@@ -34,6 +37,41 @@ def load_issues():
 def save_issues(issues):
     with open(ISSUES_FILE, 'w') as f:
         json.dump(issues, f, indent=2)
+
+def fetch_github_issues():
+    if not GITHUB_TOKEN:
+        return
+    try:
+        req = urllib.request.Request("https://api.github.com/issues?state=open&per_page=50",
+            headers={"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = _json.loads(r.read())
+    except Exception as e:
+        print(f"GitHub fetch error: {e}", flush=True)
+        return
+    try:
+        issues = load_issues()
+    except Exception:
+        issues = []
+    existing = { (i.get("github_id") or i.get("identifier")): i for i in issues }
+    for gi in data:
+        gid = gi.get("id")
+        key = str(gid)
+        if key in existing:
+            ex = existing[key]
+            ex["title"] = gi.get("title", ex.get("title"))
+            ex["description"] = gi.get("body") or ex.get("description", "")
+            ex["labels"] = [l.get("name") for l in gi.get("labels", [])]
+        else:
+            issues.append({
+                "github_id": gid,
+                "identifier": f"{gi.get('repository',{}).get('full_name','issue')}#{gi.get('number')}",
+                "title": gi.get("title", ""),
+                "description": gi.get("body") or "",
+                "labels": [l.get("name") for l in gi.get("labels", [])],
+                "state": "open",
+            })
+    save_issues(issues)
 
 def build_prompt(issue):
     desc = issue.get('description', '')
@@ -86,6 +124,7 @@ def main():
     
     while True:
         try:
+            fetch_github_issues()
             global issues
             issues = load_issues()
             

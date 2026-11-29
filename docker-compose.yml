@@ -14,6 +14,7 @@ services:
     command: ["python", "/app/worker.py"]
     environment:
       GROQ_API_KEY: ${GROQ_API_KEY}
+      GITHUB_TOKEN: ${GITHUB_TOKEN}
       PYTHONUNBUFFERED: "1"
     volumes:
       - ./worker.py:/app/worker.py:ro
