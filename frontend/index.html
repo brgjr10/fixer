@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Issue Worker Dashboard</title>
+<style>
+:root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --accent-dim:#1f6feb; --border:#30363d; --card:#161b22; --green:#3fb950; --red:#f85149; --yellow:#d29922; --blue:#58a6ff; }
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{background:var(--bg);color:var(--fg);min-height:100vh;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--border)}
+h1{font-size:1.5rem;font-weight:600}
+.status{display:flex;gap:16px;font-size:0.875rem}
+.badge{padding:2px 8px;border-radius:12px;font-weight:500;font-size:0.75rem;text-transform:uppercase}
+.badge-open{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
+.badge-progress{background:rgba(88,166,255,0.15);color:var(--blue);border:1px solid var(--blue)}
+.badge-done{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
+.badge-failed{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;transition:border-color 0.2s}
+.card:hover{border-color:var(--accent)}
+.card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;gap:12px}
+.issue-id{font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.8rem;color:var(--muted)}
+.issue-title{font-weight:600;font-size:1rem;line-height:1.4;flex:1}
+.issue-meta{font-size:0.75rem;color:var(--muted);margin-top:8px;display:flex;gap:16px;flex-wrap:wrap}
+.issue-meta span{display:flex;align-items:center;gap:4px}
+.result{margin-top:12px;padding:12px;background:rgba(0,0,0,0.3);border-radius:6px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.75rem;white-space:pre-wrap;max-height:200px;overflow:auto;color:var(--muted)}
+.result.success{color:var(--green)}
+.result.failed{color:var(--red)}
+.refresh-btn{padding:8px 16px;background:var(--accent-dim);color:white;border:none;border-radius:6px;cursor:pointer;font-weight:500}
+.refresh-btn:hover{background:var(--accent)}
+.last-updated{font-size:0.75rem;color:var(--muted)}
+.empty{text-align:center;padding:40px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+<h1>Issue Worker Dashboard</h1>
+<div class="status" id="summary"></div>
+</header>
+<div class="grid" id="grid"></div>
+<div style="margin-top:20px;display:flex;justify-content:space-between;align-items:center">
+<button class="refresh-btn" onclick="load()">Refresh Now</button>
+<span class="last-updated" id="lastUpdated">Never</span>
+</div>
+<script>
+const STATE_BADGE = {
+  open: 'badge-open', in_progress: 'badge-progress', done: 'badge-done', failed: 'badge-failed'
+};
+const STATE_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', failed: 'Failed' };
+
+async function load() {
+  try {
+    const res = await fetch('/issues.json');
+    if (!res.ok) throw new Error('Failed to load');
+    const issues = await res.json();
+    render(issues);
+    document.getElementById('lastUpdated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    console.error(e);
+    document.getElementById('grid').innerHTML = '<div class="empty">Failed to load issues</div>';
+  }
+}
+
+function render(issues) {
+  const grid = document.getElementById('grid');
+  if (!issues.length) { grid.innerHTML = '<div class="empty">No issues</div>'; return; }
+  
+  const counts = issues.reduce((acc, i) => { acc[i.state] = (acc[i.state]||0)+1; return acc; }, {});
+  document.getElementById('summary').innerHTML = Object.entries(counts)
+    .map(([state, count]) => `<span class="badge ${STATE_BADGE[state]||''}">${STATE_LABEL[state]||state}: ${count}</span>`).join('');
+  
+  grid.innerHTML = issues.map(issue => `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="issue-title">${escapeHtml(issue.title)}</div>
+          <div class="issue-id">${escapeHtml(issue.identifier)}</div>
+        </div>
+        <span class="badge ${STATE_BADGE[issue.state]||''}">${STATE_LABEL[issue.state]||issue.state}</span>
+      </div>
+      <div class="issue-meta">
+        <span>Labels: ${(issue.labels||[]).join(', ') || '—'}</span>
+        ${issue.started_at ? `<span>Started: ${new Date(issue.started_at).toLocaleTimeString()}</span>` : ''}
+        ${issue.completed_at ? `<span>Completed: ${new Date(issue.completed_at).toLocaleTimeString()}</span>` : ''}
+      </div>
+      ${issue.last_result ? `
+        <div class="result ${issue.last_result.success ? 'success' : 'failed'}">
+${escapeHtml(JSON.stringify(issue.last_result, null, 2))}
+        </div>` : ''}
+    </div>
+  `).join('');
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>

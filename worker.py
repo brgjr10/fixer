@@ -64,7 +64,7 @@ def run_opencode(prompt):
     return result.returncode == 0, result.stdout.decode(), result.stderr.decode()
 
 def process_issue(issue):
-    print(f"[{datetime.now()}] Processing {issue['identifier']}: {issue['title']}")
+    print(f"[{datetime.now()}] Processing {issue['identifier']}: {issue['title']}", flush=True)
     issue['state'] = 'in_progress'
     issue['started_at'] = datetime.now().isoformat()
     save_issues(issues)
@@ -77,12 +77,12 @@ def process_issue(issue):
     issue['last_result'] = {'success': success, 'stdout': stdout[-2000:], 'stderr': stderr[-2000:]}
     save_issues(issues)
     
-    print(f"[{datetime.now()}] {issue['identifier']} -> {issue['state']}")
+    print(f"[{datetime.now()}] {issue['identifier']} -> {issue['state']}", flush=True)
     return success
 
 def main():
-    print(f"Worker started. Polling {ISSUES_FILE} every {POLL_INTERVAL}s")
-    print(f"Model: {MODEL}, Max turns: {MAX_TURNS}")
+    print(f"Worker started. Polling {ISSUES_FILE} every {POLL_INTERVAL}s", flush=True)
+    print(f"Model: {MODEL}, Max turns: {MAX_TURNS}", flush=True)
     
     while True:
         try:
@@ -97,10 +97,10 @@ def main():
             time.sleep(POLL_INTERVAL)
             
         except KeyboardInterrupt:
-            print("\nWorker stopped.")
+            print("\nWorker stopped.", flush=True)
             break
         except Exception as e:
-            print(f"Error: {e}")
+            print(f"Error: {e}", flush=True)
             time.sleep(POLL_INTERVAL)
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ services:
     ports:
       - "7678:80"
     volumes:
-      - /DATA/AppData/sortie/frontend:/usr/share/nginx/html:ro
+      - ./frontend:/usr/share/nginx/html:ro
     restart: unless-stopped
   backend:
     image: python:3.11-slim
@@ -14,9 +14,10 @@ services:
     command: ["python", "/app/worker.py"]
     environment:
       GROQ_API_KEY: ${GROQ_API_KEY}
+      PYTHONUNBUFFERED: "1"
     volumes:
-      - /DATA/AppData/sortie/worker.py:/app/worker.py:ro
-      - /DATA/AppData/sortie/frontend:/frontend
+      - ./worker.py:/app/worker.py:ro
+      - ./frontend:/frontend
       - /tmp/kilo/sortie-build-opencode/sortie:/usr/local/bin/opencode:ro
     restart: unless-stopped
 networks:
