@@ -39,11 +39,11 @@ def save_issues(issues):
         json.dump(issues, f, indent=2)
 
 def fetch_github_issues():
-    if not GITHUB_TOKEN:
-        return
     try:
-        req = urllib.request.Request("https://api.github.com/issues?state=open&per_page=50",
-            headers={"Authorization": f"token {GITHUB_TOKEN}", "Accept": "application/vnd.github+json"})
+        headers = {"Accept": "application/vnd.github+json"}
+        if GITHUB_TOKEN:
+            headers["Authorization"] = f"token {GITHUB_TOKEN}"
+        req = urllib.request.Request("https://api.github.com/issues?state=open&per_page=50", headers=headers)
         with urllib.request.urlopen(req, timeout=30) as r:
             data = _json.loads(r.read())
     except Exception as e:
