@@ -51,7 +51,7 @@ const STATE_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', failed
 
 async function load() {
   try {
-    const res = await fetch('/data/issues.json');
+    const res = await fetch('/issues.json');
     if (!res.ok) throw new Error('Failed to load');
     const issues = await res.json();
     render(issues);

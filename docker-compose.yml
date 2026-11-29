@@ -7,7 +7,7 @@ services:
       - "7678:80"
     volumes:
       - /DATA/AppData/sortie/frontend:/usr/share/nginx/html:ro
-      - /DATA/AppData/sortie/data:/usr/share/nginx/html/data:ro
+      - /DATA/AppData/sortie/data/issues.json:/usr/share/nginx/html/issues.json:ro
     restart: unless-stopped
   backend:
     image: python:3.11-slim
