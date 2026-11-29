@@ -20,6 +20,7 @@ MODEL = "groq/openai/gpt-oss-20b"
 MAX_TURNS = 5
 POLL_INTERVAL = 15  # seconds
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "")
 
 SYSTEM_PROMPT = """You are a senior software engineer. Resolve the issue.
 
@@ -43,7 +44,11 @@ def fetch_github_issues():
         headers = {"Accept": "application/vnd.github+json"}
         if GITHUB_TOKEN:
             headers["Authorization"] = f"token {GITHUB_TOKEN}"
-        req = urllib.request.Request("https://api.github.com/issues?state=open&per_page=50", headers=headers)
+        if GITHUB_REPO:
+            url = f"https://api.github.com/repos/{GITHUB_REPO}/issues?state=open&per_page=50"
+        else:
+            url = "https://api.github.com/issues?state=open&per_page=50"
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=30) as r:
             data = _json.loads(r.read())
     except Exception as e:
@@ -65,7 +70,7 @@ def fetch_github_issues():
         else:
             issues.append({
                 "github_id": gid,
-                "identifier": f"{gi.get('repository',{}).get('full_name','issue')}#{gi.get('number')}",
+                "identifier": f"{GITHUB_REPO or gi.get('repository',{}).get('full_name','issue')}#{gi.get('number')}",
                 "title": gi.get("title", ""),
                 "description": gi.get("body") or "",
                 "labels": [l.get("name") for l in gi.get("labels", [])],
