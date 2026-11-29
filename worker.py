@@ -20,7 +20,7 @@ MODEL = "groq/openai/gpt-oss-20b"
 MAX_TURNS = 5
 POLL_INTERVAL = 15  # seconds
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-GITHUB_REPO = os.environ.get("GITHUB_REPO", "")
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "brgjr10/fixer")
 
 SYSTEM_PROMPT = """You are a senior software engineer. Resolve the issue.
 
