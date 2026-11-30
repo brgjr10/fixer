@@ -3,20 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Issue Worker Dashboard</title>
+<title>Auto-Fixer Dashboard</title>
 <style>
-:root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --accent-dim:#1f6feb; --border:#30363d; --card:#161b22; --green:#3fb950; --red:#f85149; --yellow:#d29922; --blue:#58a6ff; }
+:root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --accent-dim:#1f6feb; --border:#30363d; --card:#161b22; --green:#3fb950; --red:#f85149; --yellow:#d29922; --blue:#58a6ff; --purple:#a371f7; }
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
 body{background:var(--bg);color:var(--fg);min-height:100vh;padding:20px}
 header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--border)}
 h1{font-size:1.5rem;font-weight:600}
-.status{display:flex;gap:16px;font-size:0.875rem}
-.badge{padding:2px 8px;border-radius:12px;font-weight:500;font-size:0.75rem;text-transform:uppercase}
-.badge-open{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
-.badge-progress{background:rgba(88,166,255,0.15);color:var(--blue);border:1px solid var(--blue)}
-.badge-done{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
-.badge-failed{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:24px}
+.stat{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px}
+.stat h3{font-size:0.75rem;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.stat .value{font-size:2rem;font-weight:600}
+.stat.critical .value{color:var(--red)}
+.stat.warning .value{color:var(--yellow)}
+.stat.success .value{color:var(--green)}
+.stat.info .value{color:var(--blue)}
+.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.tab{padding:12px 20px;background:none;border:none;color:var(--muted);font-size:0.875rem;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all 150ms ease}
+.tab:hover{color:var(--text);background:var(--card)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-panel{display:none}
+.tab-panel.active{display:block;animation:fadeIn 150ms ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:16px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;transition:border-color 0.2s}
 .card:hover{border-color:var(--accent)}
 .card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;gap:12px}
@@ -24,82 +33,358 @@ h1{font-size:1.5rem;font-weight:600}
 .issue-title{font-weight:600;font-size:1rem;line-height:1.4;flex:1}
 .issue-meta{font-size:0.75rem;color:var(--muted);margin-top:8px;display:flex;gap:16px;flex-wrap:wrap}
 .issue-meta span{display:flex;align-items:center;gap:4px}
+.badge{padding:2px 8px;border-radius:12px;font-weight:500;font-size:0.75rem;text-transform:uppercase}
+.badge-open{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
+.badge-in_progress{background:rgba(88,166,255,0.15);color:var(--blue);border:1px solid var(--blue)}
+.badge-done{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
+.badge-failed{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
+.badge-tool{background:var(--bg);color:var(--purple);border:1px solid var(--purple)}
+.badge-severity-critical{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
+.badge-severity-high{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
+.badge-severity-medium{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
+.badge-severity-low{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
 .result{margin-top:12px;padding:12px;background:rgba(0,0,0,0.3);border-radius:6px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.75rem;white-space:pre-wrap;max-height:200px;overflow:auto;color:var(--muted)}
 .result.success{color:var(--green)}
 .result.failed{color:var(--red)}
+.toolbar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center}
 .refresh-btn{padding:8px 16px;background:var(--accent-dim);color:white;border:none;border-radius:6px;cursor:pointer;font-weight:500}
 .refresh-btn:hover{background:var(--accent)}
 .last-updated{font-size:0.75rem;color:var(--muted)}
 .empty{text-align:center;padding:40px;color:var(--muted)}
+.filter-bar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.filter-bar select,.filter-bar input{background:var(--bg);border:1px solid var(--border);color:var(--fg);padding:8px 12px;border-radius:6px;font-size:0.875rem}
+.filter-bar select:focus,.filter-bar input:focus{outline:none;border-color:var(--accent)}
 </style>
 </head>
 <body>
 <header>
-<h1>Issue Worker Dashboard</h1>
-<div class="status" id="summary"></div>
-</header>
-<div class="grid" id="grid"></div>
-<div style="margin-top:20px;display:flex;justify-content:space-between;align-items:center">
-<button class="refresh-btn" onclick="load()">Refresh Now</button>
+<h1>🔧 Auto-Fixer Dashboard</h1>
+<div class="toolbar">
+<button class="refresh-btn" onclick="load()">🔄 Refresh</button>
 <span class="last-updated" id="lastUpdated">Never</span>
 </div>
+</header>
+
+<div class="stats" id="stats">
+<div class="stat"><h3>Total Issues</h3><div class="value" id="statTotal">0</div></div>
+<div class="stat critical"><h3>Critical</h3><div class="value" id="statCritical">0</div></div>
+<div class="stat warning"><h3>High</h3><div class="value" id="statHigh">0</div></div>
+<div class="stat"><h3>Medium</h3><div class="value" id="statMedium">0</div></div>
+<div class="stat success"><h3>Low</h3><div class="value" id="statLow">0</div></div>
+<div class="stat info"><h3>Fixed</h3><div class="value" id="statFixed">0</div></div>
+<div class="stat"><h3>Auto-Fixable</h3><div class="value" id="statFixable">0</div></div>
+<div class="stat"><h3>Repos</h3><div class="value" id="statRepos">0</div></div>
+</div>
+
+<div class="filter-bar">
+<select id="repoFilter"><option value="">All Repositories</option></select>
+<select id="statusFilter"><option value="">All Statuses</option><option value="open">Open</option><option value="in_progress">In Progress</option><option value="done">Done</option><option value="failed">Failed</option><option value="fixed">Fixed</option></select>
+<select id="severityFilter"><option value="">All Severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+<select id="toolFilter"><option value="">All Tools</option></select>
+<input type="text" id="searchInput" placeholder="Search... (file, rule, message)">
+</div>
+
+<div class="tabs" id="tabs">
+<button class="tab active" data-tab="issues">Issues</button>
+<button class="tab" data-tab="fixes">Fix History</button>
+<button class="tab" data-tab="repos">Repositories</button>
+</div>
+
+<div class="tab-panel active" id="panel-issues">
+<div class="grid" id="issuesGrid"></div>
+<div class="empty" id="issuesEmpty" style="display:none;">No issues found</div>
+</div>
+
+<div class="tab-panel" id="panel-fixes">
+<div class="grid" id="fixesGrid"></div>
+<div class="empty" id="fixesEmpty" style="display:none;">No fix history</div>
+</div>
+
+<div class="tab-panel" id="panel-repos">
+<div class="grid" id="reposGrid"></div>
+</div>
+
 <script>
 const STATE_BADGE = {
-  open: 'badge-open', in_progress: 'badge-progress', done: 'badge-done', failed: 'badge-failed'
+  open: 'badge-open', in_progress: 'badge-in_progress', done: 'badge-done', 
+  failed: 'badge-failed', fixed: 'badge-done'
 };
-const STATE_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', failed: 'Failed' };
+const STATE_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', failed: 'Failed', fixed: 'Fixed' };
+const SEV_BADGE = { critical: 'badge-severity-critical', high: 'badge-severity-high', medium: 'badge-severity-medium', low: 'badge-severity-low' };
+
+let allIssues = [];
+let allFixes = [];
+let allRepos = {};
 
 async function load() {
   try {
-    const res = await fetch('/issues.json');
-    if (!res.ok) throw new Error('Failed to load');
-    const issues = await res.json();
-    render(issues);
+    const resp = await fetch('/data/.bug_hunt_state.json');
+    if (!resp.ok) throw new Error('Failed to load state');
+    const state = await resp.json();
+    processState(state);
     document.getElementById('lastUpdated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
   } catch (e) {
     console.error(e);
-    document.getElementById('grid').innerHTML = '<div class="empty">Failed to load issues</div>';
+    document.getElementById('issuesGrid').innerHTML = '<div class="empty">Failed to load issues</div>';
   }
 }
 
-function render(issues) {
-  const grid = document.getElementById('grid');
-  if (!issues.length) { grid.innerHTML = '<div class="empty">No issues</div>'; return; }
+function processState(state) {
+  allIssues = [];
+  allRepos = {};
+  allFixes = [];
   
-  const counts = issues.reduce((acc, i) => { acc[i.state] = (acc[i.state]||0)+1; return acc; }, {});
-  document.getElementById('summary').innerHTML = Object.entries(counts)
-    .map(([state, count]) => `<span class="badge ${STATE_BADGE[state]||''}">${STATE_LABEL[state]||state}: ${count}</span>`).join('');
+  for (const [repoName, repoState] of Object.entries(state.repos || {})) {
+    allRepos[repoName] = {
+      name: repoName,
+      issues: [],
+      lastScan: repoState.last_scan,
+      lastCommit: repoState.last_commit_sha,
+    };
+    
+    for (const [fp, issue] of Object.entries(repoState.known_issues || {})) {
+      const file_path = "", line_number = 0, rule_id = "";
+      const parts = (issue.source_location_key || "").split(":");
+      if (parts.length >= 3) {
+        file_path = parts[0];
+        line_number = parseInt(parts[1]) || 0;
+        rule_id = parts.slice(2).join(":");
+      }
+      
+      const labels = issue.labels || [];
+      const tool = labels.find(l => !['bug','automated','critical','high','medium','low','fixed','security','performance','style','documentation','duplicate'].includes(l)) || 'unknown';
+      const severity = labels.find(l => ['critical','high','medium','low','fixed'].includes(l)) || 'medium';
+      const isFixed = labels.includes('fixed') || issue.state === 'fixed' || issue.state === 'closed';
+      
+      const message = extractMessage(issue.body || '');
+      const fixable = isAutoFixable(tool, rule_id);
+      
+      const issueData = {
+        ...issue,
+        repository: repoName,
+        fingerprint: fp,
+        file_path,
+        line_number,
+        rule_id,
+        tool,
+        message,
+        severity,
+        fixable,
+        state: isFixed ? 'fixed' : issue.state,
+        fix_history: issue.fix_history || []
+      };
+      
+      allIssues.push(issueData);
+      allRepos[repoName].issues.push(issueData);
+      
+      for (const fix of issueData.fix_history) {
+        allFixes.push({...fix, repository: repoName, issue_fingerprint: fp, issue_title: issue.title});
+      }
+    }
+  }
   
-  grid.innerHTML = issues.map(issue => `
+  populateFilters();
+  renderStats();
+  renderIssues();
+  renderFixes();
+  renderRepos();
+}
+
+function extractMessage(body) {
+  const match = body.match(/\*\*Message:\*\*\s*(.+?)(?:\n\n|\*\*Code)/s);
+  return match ? match[1].trim() : '';
+}
+
+function isAutoFixable(tool, rule_id) {
+  const fixableTools = ['ruff', 'eslint', 'golangci_lint', 'clippy'];
+  if (!fixableTools.includes(tool)) return false;
+  
+  if (tool === 'ruff') {
+    const fixablePrefixes = ['E', 'W', 'F', 'I', 'C4', 'UP', 'B', 'SIM', 'T20'];
+    return fixablePrefixes.some(p => rule_id.startsWith(p));
+  }
+  return true;
+}
+
+function populateFilters() {
+  const repos = [...new Set(allIssues.map(i => i.repository))].sort();
+  const tools = [...new Set(allIssues.map(i => i.tool))].sort();
+  
+  const repoFilter = document.getElementById('repoFilter');
+  const toolFilter = document.getElementById('toolFilter');
+  
+  repoFilter.innerHTML = '<option value="">All Repositories</option>' + repos.map(r => `<option value="${r}">${r}</option>`).join('');
+  toolFilter.innerHTML = '<option value="">All Tools</option>' + tools.map(t => `<option value="${t}">${t}</option>`).join('');
+}
+
+function renderStats() {
+  const total = allIssues.length;
+  const bySeverity = { critical: 0, high: 0, medium: 0, low: 0, fixed: 0 };
+  let fixable = 0;
+  
+  for (const issue of allIssues) {
+    if (bySeverity.hasOwnProperty(issue.severity)) bySeverity[issue.severity]++;
+    if (issue.fixable) fixable++;
+  }
+  
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statCritical').textContent = bySeverity.critical;
+  document.getElementById('statHigh').textContent = bySeverity.high;
+  document.getElementById('statMedium').textContent = bySeverity.medium;
+  document.getElementById('statLow').textContent = bySeverity.low;
+  document.getElementById('statFixed').textContent = bySeverity.fixed;
+  document.getElementById('statFixable').textContent = fixable;
+  document.getElementById('statRepos').textContent = Object.keys(allRepos).length;
+}
+
+function getFilteredIssues() {
+  let filtered = allIssues;
+  
+  const repo = document.getElementById('repoFilter').value;
+  const status = document.getElementById('statusFilter').value;
+  const severity = document.getElementById('severityFilter').value;
+  const tool = document.getElementById('toolFilter').value;
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  
+  if (repo) filtered = filtered.filter(i => i.repository === repo);
+  if (status) filtered = filtered.filter(i => i.state === status);
+  if (severity) filtered = filtered.filter(i => i.severity === severity);
+  if (tool) filtered = filtered.filter(i => i.tool === tool);
+  if (search) {
+    filtered = filtered.filter(i => 
+      i.title?.toLowerCase().includes(search) ||
+      i.file_path?.toLowerCase().includes(search) ||
+      i.rule_id?.toLowerCase().includes(search) ||
+      i.message?.toLowerCase().includes(search)
+    );
+  }
+  
+  return filtered;
+}
+
+function renderIssues() {
+  const filtered = getFilteredIssues();
+  const grid = document.getElementById('issuesGrid');
+  const empty = document.getElementById('issuesEmpty');
+  
+  if (!filtered.length) {
+    grid.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  
+  empty.style.display = 'none';
+  grid.innerHTML = filtered.map(issue => `
     <div class="card">
       <div class="card-header">
         <div>
           <div class="issue-title">${escapeHtml(issue.title)}</div>
-          <div class="issue-id">${escapeHtml(issue.identifier)}</div>
+          <div class="issue-id">${escapeHtml(issue.identifier || issue.repository + '#' + issue.number)}</div>
         </div>
         <span class="badge ${STATE_BADGE[issue.state]||''}">${STATE_LABEL[issue.state]||issue.state}</span>
       </div>
       <div class="issue-meta">
-        <span>Labels: ${(issue.labels||[]).join(', ') || '—'}</span>
-        ${issue.started_at ? `<span>Started: ${new Date(issue.started_at).toLocaleTimeString()}</span>` : ''}
-        ${issue.completed_at ? `<span>Completed: ${new Date(issue.completed_at).toLocaleTimeString()}</span>` : ''}
+        <span><span class="badge badge-tool">${escapeHtml(issue.tool)}</span></span>
+        <span><span class="badge ${SEV_BADGE[issue.severity]||''}">${escapeHtml(issue.severity)}</span></span>
+        <span>File: ${escapeHtml(issue.file_path)}:${issue.line_number}</span>
+        ${issue.fixable ? '<span><span class="badge" style="background:rgba(163,113,247,0.15);color:var(--purple);border:1px solid var(--purple)">Auto-fixable</span></span>' : ''}
       </div>
-      ${issue.last_result ? `
-        <div class="result ${issue.last_result.success ? 'success' : 'failed'}">
-${escapeHtml(JSON.stringify(issue.last_result, null, 2))}
-        </div>` : ''}
+      <div class="result">${escapeHtml(issue.message)}</div>
+      ${issue.fix_history && issue.fix_history.length ? `
+        <div class="result" style="margin-top:8px;font-size:0.7rem;">
+          Fix attempts: ${issue.fix_history.length}
+          ${issue.fix_history.map(f => `\n${f.timestamp}: ${f.method} - ${f.result}`).join('')}
+        </div>
+      ` : ''}
     </div>
   `).join('');
 }
 
+function renderFixes() {
+  const grid = document.getElementById('fixesGrid');
+  const empty = document.getElementById('fixesEmpty');
+  
+  if (!allFixes.length) {
+    grid.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  
+  empty.style.display = 'none';
+  const recent = allFixes.slice().reverse().slice(0, 50);
+  grid.innerHTML = recent.map(fix => `
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="issue-title">Fix: ${escapeHtml(fix.issue_title)}</div>
+          <div class="issue-id">${escapeHtml(fix.repository)}#${fix.issue_fingerprint?.slice(0,8)}</div>
+        </div>
+        <span class="badge ${fix.success ? 'badge-done' : 'badge-failed'}">${fix.success ? 'Success' : 'Failed'}</span>
+      </div>
+      <div class="issue-meta">
+        <span>Method: ${escapeHtml(fix.method || 'unknown')}</span>
+        <span>Time: ${new Date(fix.timestamp).toLocaleString()}</span>
+      </div>
+      <div class="result ${fix.success ? 'success' : 'failed'}">${escapeHtml(fix.details || fix.error || '')}</div>
+    </div>
+  `).join('');
+}
+
+function renderRepos() {
+  const grid = document.getElementById('reposGrid');
+  const repoList = Object.values(allRepos).sort((a,b) => b.issues.length - a.issues.length);
+  
+  grid.innerHTML = repoList.map(repo => {
+    const bySeverity = { critical: 0, high: 0, medium: 0, low: 0, fixed: 0 };
+    let fixable = 0;
+    for (const issue of repo.issues) {
+      if (bySeverity.hasOwnProperty(issue.severity)) bySeverity[issue.severity]++;
+      if (issue.fixable) fixable++;
+    }
+    return `
+      <div class="card">
+        <div class="card-header">
+          <div><strong>${escapeHtml(repo.name)}</strong></div>
+          <span class="badge">${repo.issues.length} issues</span>
+        </div>
+        <div class="issue-meta">
+          <span>Critical: ${bySeverity.critical}</span>
+          <span>High: ${bySeverity.high}</span>
+          <span>Medium: ${bySeverity.medium}</span>
+          <span>Low: ${bySeverity.low}</span>
+          <span>Fixed: ${bySeverity.fixed}</span>
+          <span>Auto-fixable: ${fixable}</span>
+        </div>
+        <div>Last scan: ${repo.lastScan ? new Date(repo.lastScan).toLocaleString() : 'Never'}</div>
+      </div>
+    `;
+  }).join('');
+}
+
 function escapeHtml(text) {
+  if (!text) return '';
   const div = document.createElement('div');
   div.textContent = text;
   return div.innerHTML;
 }
 
+document.getElementById('repoFilter').addEventListener('change', renderIssues);
+document.getElementById('statusFilter').addEventListener('change', renderIssues);
+document.getElementById('severityFilter').addEventListener('change', renderIssues);
+document.getElementById('toolFilter').addEventListener('change', renderIssues);
+document.getElementById('searchInput').addEventListener('input', renderIssues);
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
 load();
-setInterval(load, 10000);
+setInterval(load, 30000);
 </script>
 </body>
 </html>
