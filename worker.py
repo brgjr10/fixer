@@ -5,18 +5,17 @@ Reads from .bug_hunt_state.json, finds auto-fixable issues, and creates PRs with
 """
 
 import json
+import logging
 import os
+import subprocess
 import sys
 import time
-import logging
-import subprocess
-import tempfile
-from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional, List, Dict, Any
 from datetime import datetime
-from github import Github, GithubException
-from github.Repository import Repository
+from pathlib import Path
+from typing import Any
+
+from github import GithubException
 
 try:
     from dotenv import load_dotenv
@@ -27,10 +26,16 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "auto-issuez"))
 
-from bug_hunter.models import CodeIssue, Severity, IssueStatus, GitHubIssue, BugHuntState, RepoState
-from bug_hunter.config import BugHunterConfig, RepoConfig
 from bug_hunter.auto_fix import AutoFixer, FixResult
+from bug_hunter.config import BugHunterConfig, RepoConfig
 from bug_hunter.github_client import GitHubClient
+from bug_hunter.models import (
+    BugHuntState,
+    CodeIssue,
+    GitHubIssue,
+    IssueStatus,
+    Severity,
+)
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -46,8 +51,8 @@ POLL_INTERVAL = 60
 
 @dataclass
 class FixerState:
-    issues: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    last_processed: Dict[str, str] = field(default_factory=dict)
+    issues: dict[str, dict[str, Any]] = field(default_factory=dict)
+    last_processed: dict[str, str] = field(default_factory=dict)
 
 
 def load_state() -> FixerState:
@@ -81,7 +86,7 @@ def parse_source_location_key(location_key: str) -> tuple:
     return "", 0, ""
 
 
-def extract_tool_from_labels(labels: List[str]) -> str:
+def extract_tool_from_labels(labels: list[str]) -> str:
     """Extract tool name from issue labels."""
     excluded = {"bug", "automated", "critical", "high", "medium", "low", "fixed", 
                 "security", "performance", "style", "documentation", "duplicate"}
@@ -100,7 +105,7 @@ def extract_message_from_body(body: str) -> str:
     return ""
 
 
-def github_issue_to_code_issue(gh_issue: GitHubIssue, repo_full_name: str) -> Optional[CodeIssue]:
+def github_issue_to_code_issue(gh_issue: GitHubIssue, repo_full_name: str) -> CodeIssue | None:
     """Convert GitHubIssue to CodeIssue for auto-fixing."""
     file_path, line_number, rule_id = parse_source_location_key(gh_issue.source_location_key)
     if not file_path:
@@ -129,7 +134,7 @@ def github_issue_to_code_issue(gh_issue: GitHubIssue, repo_full_name: str) -> Op
     )
 
 
-def get_repo_config(repo_full_name: str, config: BugHunterConfig) -> Optional[RepoConfig]:
+def get_repo_config(repo_full_name: str, config: BugHunterConfig) -> RepoConfig | None:
     """Get repo config for a repository."""
     for rc in config.repos:
         if rc.full_name == repo_full_name:
@@ -137,7 +142,7 @@ def get_repo_config(repo_full_name: str, config: BugHunterConfig) -> Optional[Re
     return RepoConfig(owner=repo_full_name.split("/")[0], name=repo_full_name.split("/")[1])
 
 
-def process_fixable_issues(github_client: GitHubClient, config: BugHunterConfig, state: BugHuntState) -> List[FixResult]:
+def process_fixable_issues(github_client: GitHubClient, config: BugHunterConfig, state: BugHuntState) -> list[FixResult]:
     """Process all open issues that can be auto-fixed."""
     auto_fixer = AutoFixer(github_client, {
         "auto_fix_enabled": config.auto_fix_enabled,
