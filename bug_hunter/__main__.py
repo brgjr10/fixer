@@ -9,14 +9,18 @@ import tempfile
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
-
-import requests
 
 from .auto_fix import AutoFixer
 from .config import BugHunterConfig, RepoConfig
 from .github_client import GitHubClient
-from .models import BugHuntState, CodeIssue, GitHubIssue, RepoState, IssueStatus, Severity
+from .models import (
+    BugHuntState,
+    CodeIssue,
+    GitHubIssue,
+    IssueStatus,
+    RepoState,
+    Severity,
+)
 
 
 def run_linter(tool: str, repo_path: Path) -> list[CodeIssue]:
@@ -191,7 +195,7 @@ def scan_repo(repo_config: RepoConfig, github_token: str | None, auto_fix: bool,
         repo_state.last_scan = datetime.now()
 
         if auto_fix and all_issues:
-            print(f"  Auto-fixing issues...")
+            print("  Auto-fixing issues...")
             fixer = AutoFixer(clone_path)
             fix_results = fixer.fix_all(all_issues)
 
@@ -199,7 +203,7 @@ def scan_repo(repo_config: RepoConfig, github_token: str | None, auto_fix: bool,
             print(f"    Fixed {total_fixed} issues")
 
             if create_pr and total_fixed > 0 and github_token:
-                print(f"  Creating PR...")
+                print("  Creating PR...")
                 owner, repo_name = repo_config.path.split("/")
                 client = GitHubClient(token=github_token, owner=owner, repo=repo_name)
 
@@ -259,7 +263,7 @@ def main():
     auto_fix = not args.scan_only and args.fix
     create_pr = not args.scan_only and args.create_pr
 
-    print(f"Bug Hunter v0.1.0")
+    print("Bug Hunter v0.1.0")
     print(f"Config: {args.config}")
     print(f"State: {args.state}")
     print(f"Repos: {len(config.repos)}")
