@@ -4,10 +4,9 @@ Standalone fixer runner - processes auto-issuez issues and creates fix PRs.
 Can be run manually or as a cron job.
 """
 
-import os
-import sys
 import asyncio
 import logging
+import sys
 from pathlib import Path
 
 try:
@@ -19,10 +18,10 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "auto-issuez"))
 
-from bug_hunter.models import BugHuntState, CodeIssue, Severity, IssueStatus
+from bug_hunter.auto_fix import AutoFixer
 from bug_hunter.config import BugHunterConfig
 from bug_hunter.github_client import GitHubClient
-from bug_hunter.auto_fix import AutoFixer
+from bug_hunter.models import BugHuntState, CodeIssue, IssueStatus, Severity
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
