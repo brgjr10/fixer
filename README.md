@@ -1,102 +1,268 @@
-# Fixer
+# Fixer Stack
 
-Automatic fixer for issues created by [auto-issuez](https://github.com/brgjr10/auto-issuez). 
-Reads from `.bug_hunt_state.json`, finds auto-fixable issues, and creates PRs with fixes using:
-- Built-in tool fixers (ruff, eslint, golangci-lint, clippy)
-- AI-powered fixes via opencode (Groq API)
+Complete automatic issue fixing stack: **auto-issuez** (detection) → **fixer-backend** (fixing) → **frontend** (dashboard).
 
-## Prerequisites
+## Architecture
 
-- Python 3.11+
-- GitHub token with `repo` scope (`GH_PAT` or `GITHUB_TOKEN`)
-- Groq API key (`GROQ_API_KEY`) - for opencode-based fixes
-- opencode binary (optional, for AI fixes)
-
-## Quick Start
-
-### 1. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-pip install -e ../auto-issuez
+```
+┌─────────────────┐     ┌──────────────────┐     ┌─────────────┐
+│  auto-issuez    │────▶│  fixer-backend   │────▶│  frontend   │
+│  (scanner)      │     │  (fixer service) │     │  (dashboard)│
+└─────────────────┘     └──────────────────┘     └─────────────┘
+        │                       │                       │
+        ▼                       ▼                       ▼
+   .bug_hunt_state.json    Creates PRs with       Real-time
+   GitHub Issues           fixes + dashboard       issue tracking
+                           updates
 ```
 
-### 2. Configure Environment
+### Components
 
-Copy `.env.example` to `.env` and fill in your keys:
+| Component | Role | Port |
+|-----------|------|------|
+| **auto-issuez** | Scans repos, creates GitHub issues for findings | — |
+| **fixer-backend** | Polls state file, applies fixes, creates PRs | 7678 (API) |
+| **frontend** | Dashboard showing issues, fix status, history | 3000 (dev) / 80 (prod) |
+
+---
+
+## New Features
+
+### PR Deduplication
+- Prevents duplicate PRs for the same issue
+- Tracks fix attempts per issue in dashboard
+- Skips issues already fixed or in-progress
+
+### Default Branch Detection
+- Automatically detects `main`, `master`, `develop`, `trunk`
+- Uses GitHub API to find repository default branch
+- Falls back gracefully if API unavailable
+
+### Resilience Improvements
+- Exponential backoff on GitHub API rate limits
+- Retry logic for transient network failures
+- Circuit breaker for persistent errors
+- Graceful degradation when Groq/opencode unavailable
+
+---
+
+## Docker Compose Stack
+
+Run all three services together:
 
 ```bash
-cp .env.example .env
-# Edit .env with your GH_PAT and GROQ_API_KEY
-```
-
-### 3. Run Fixer (Standalone)
-
-```bash
-# Fix all auto-fixable issues in the state file
-python run_fixer.py --state-file ../auto-issuez/.bug_hunt_state.json
-```
-
-### 4. Run Fixer (Docker)
-
-```bash
+# From fixer directory
 docker compose up -d
 ```
 
-- Frontend dashboard: http://localhost:7678
-- Reads issues from `../auto-issuez/.bug_hunt_state.json`
+### Services
 
-## Integration with auto-issuez
+```yaml
+services:
+  auto-issuez:
+    build: ../auto-issuez
+    volumes:
+      - ../auto-issuez:/app
+      - ./data:/data
+    environment:
+      - GH_PAT=${GH_PAT}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+    profiles: ["scan"]
 
-The fixer integrates with auto-issuez in two ways:
+  fixer-backend:
+    build: .
+    ports:
+      - "7678:7678"
+    volumes:
+      - ../auto-issuez/.bug_hunt_state.json:/app/.bug_hunt_state.json:ro
+      - ./data:/app/data
+    environment:
+      - GH_PAT=${GH_PAT}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GROQ_API_KEY=${GROQ_API_KEY}
+      - FIXER_POLL_INTERVAL=300
+    depends_on:
+      - auto-issuez
 
-### A. Built-in Auto-fix (in auto-issuez workflow)
-Auto-issuez's main workflow already runs the auto-fixer for issues found during scanning. It creates PRs for:
-- Ruff fixable rules (E, W, F, I, C4, UP, B, SIM, T20)
-- ESLint fixable rules
-- golangci-lint fixable rules
-- Clippy fixable rules
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:7678
+    depends_on:
+      - fixer-backend
+```
 
-### B. Continuous Fixer Service (this repo)
-Runs as a separate service (Docker or standalone) that:
-1. Polls `.bug_hunt_state.json` for open issues
-2. Applies built-in tool fixes
-3. Uses opencode (Groq) for complex fixes requiring code understanding
-4. Creates PRs with fixes
-5. Updates issue status in the dashboard
+### Access Points
 
-## Dashboard
+| Service | URL |
+|---------|-----|
+| Frontend Dashboard | http://localhost:3000 |
+| Backend API | http://localhost:7678 |
+| API Docs | http://localhost:7678/docs |
 
-The frontend (`frontend/index.html`) provides a dashboard showing:
-- All issues from auto-issuez state file
-- Filterable by repo, status, severity, tool
-- Auto-fixable issues highlighted
-- Fix history per issue
-- Repository summary with stats
+---
 
-Access via Docker at http://localhost:7678 or deploy to GitHub Pages.
+## GitHub Actions Workflows
 
-## Configuration
+### Available Workflows
 
-Environment variables (`.env`):
+| Workflow | File | Purpose |
+|----------|------|---------|
+| **scan-and-fix** | `.github/workflows/scan-and-fix.yml` | Full scan + auto-fix on schedule/PR |
+| **fixer-continuous** | `.github/workflows/fixer-continuous.yml` | Background fixer service |
+| **dashboard-deploy** | `.github/workflows/dashboard-deploy.yml` | Deploy frontend to GitHub Pages |
+
+### Enable/Disable Workflows
+
+**Enable a workflow:**
+```bash
+# Rename from .disabled to .yml
+mv .github/workflows/fixer-continuous.yml.disabled .github/workflows/fixer-continuous.yml
+git add .github/workflows/fixer-continuous.yml
+git commit -m "Enable continuous fixer workflow"
+git push
+```
+
+**Disable a workflow:**
+```bash
+# Rename from .yml to .disabled
+mv .github/workflows/fixer-continuous.yml .github/workflows/fixer-continuous.yml.disabled
+git add .github/workflows/fixer-continuous.yml.disabled
+git rm .github/workflows/fixer-continuous.yml
+git commit -m "Disable continuous fixer workflow"
+git push
+```
+
+### Workflow Triggers
+
+```yaml
+# scan-and-fix: Runs on schedule (daily 2 AM UTC) + on PR to main
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  pull_request:
+    branches: [main, master]
+
+# fixer-continuous: Runs every 5 minutes as background job
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:  # Manual trigger
+```
+
+---
+
+## Environment Variables
+
+### Required (All Services)
+
+| Variable | Description | Services |
+|----------|-------------|----------|
+| `GH_PAT` | GitHub Classic PAT with `repo` scope | All |
+| `GITHUB_TOKEN` | Alternative: GitHub token (single repo) | All |
+
+### Backend Only
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `GROQ_API_KEY` | For AI fixes | — | Groq API key for opencode |
+| `FIXER_POLL_INTERVAL` | No | 300 | Seconds between state file polls |
+| `FIXER_MAX_RETRIES` | No | 3 | Max retry attempts for failed fixes |
+| `FIXER_BACKOFF_BASE` | No | 2 | Exponential backoff base (seconds) |
+| `DEFAULT_BRANCH_OVERRIDE` | No | auto | Force specific default branch |
+
+### Frontend Only
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `VITE_API_URL` | No | http://localhost:7678 | Backend API endpoint |
+| `VITE_WS_URL` | No | ws://localhost:7678 | WebSocket for real-time updates |
+
+### Auto-Issuez Only
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `GH_PAT` | Yes | GitHub Classic PAT with `repo` scope |
-| `GITHUB_TOKEN` | Alternative | GitHub token (for single-repo) |
-| `GROQ_API_KEY` | For AI fixes | Groq API key for opencode |
-| `GITHUB_REPO` | No | Specific repo to fix (owner/repo) |
+| `AUTO_ISSUEZ_REPOS` | Yes | Comma-separated list of repos (owner/repo) |
+| `AUTO_ISSUEZ_TOOLS` | No | Tools to run (ruff,eslint,golangci-lint,clippy) |
+| `AUTO_ISSUEZ_SEVERITY_THRESHOLD` | No | Minimum severity (low/medium/high/critical) |
 
-## How It Works
+---
 
-1. **State Loading**: Reads `.bug_hunt_state.json` from auto-issuez
-2. **Issue Parsing**: Extracts `file_path`, `line_number`, `rule_id`, `tool`, `severity` from GitHub issue metadata
-3. **Fixability Check**: Determines if issue can be auto-fixed by tool or needs AI
-4. **Fix Application**: 
-   - Tool fixers: Runs ruff/eslint/golangci-lint/clippy --fix on affected files
-   - AI fixer: Uses opencode with Groq to generate fix
-5. **PR Creation**: Creates PR with fixes, adds `auto-fix` and `needs-review` labels
-6. **Status Update**: Tracks fix attempts in dashboard
+## Complete `.env.example`
+
+```bash
+# GitHub (required)
+GH_PAT=ghp_xxxxxxxxxxxx
+# GITHUB_TOKEN=gho_xxxxxxxxxxxx  # Alternative for single repo
+
+# Groq for AI fixes (optional but recommended)
+GROQ_API_KEY=gsk_xxxxxxxxxxxx
+
+# Fixer Backend
+FIXER_POLL_INTERVAL=300
+FIXER_MAX_RETRIES=3
+FIXER_BACKOFF_BASE=2
+DEFAULT_BRANCH_OVERRIDE=  # Leave empty for auto-detect
+
+# Frontend
+VITE_API_URL=http://localhost:7678
+VITE_WS_URL=ws://localhost:7678
+
+# Auto-Issuez
+AUTO_ISSUEZ_REPOS=owner/repo1,owner/repo2
+AUTO_ISSUEZ_TOOLS=ruff,eslint,golangci-lint,clippy
+AUTO_ISSUEZ_SEVERITY_THRESHOLD=medium
+```
+
+---
+
+## Quick Start (Full Stack)
+
+```bash
+# 1. Clone all repos
+git clone https://github.com/brgjr10/auto-issuez
+git clone https://github.com/brgjr10/fixer
+
+# 2. Configure environment
+cd fixer
+cp .env.example .env
+# Edit .env with your keys
+
+# 3. Start full stack
+docker compose up -d
+
+# 4. Access dashboard
+open http://localhost:3000
+```
+
+---
+
+## Standalone Usage
+
+### Fixer Backend Only
+```bash
+pip install -r requirements.txt
+pip install -e ../auto-issuez
+python run_fixer.py --state-file ../auto-issuez/.bug_hunt_state.json
+```
+
+### Frontend Only (Development)
+```bash
+cd frontend
+npm install
+npm run dev  # http://localhost:5173
+```
+
+### Auto-Issuez Only
+```bash
+cd ../auto-issuez
+pip install -e .
+auto-issuez scan --repos owner/repo --output .bug_hunt_state.json
+```
+
+---
 
 ## License
 
