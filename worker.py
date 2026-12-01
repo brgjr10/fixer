@@ -5,18 +5,17 @@ Reads from .bug_hunt_state.json, finds auto-fixable issues, and creates PRs with
 """
 
 import json
-import os
-import sys
-import time
 import logging
+import os
 import subprocess
+import sys
 import tempfile
-from pathlib import Path
-from dataclasses import dataclass, field, asdict
-from typing import Optional, List, Dict, Any, Set
-from datetime import datetime
+import time
 import uuid
-from github import Github, GithubException
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
 try:
     from dotenv import load_dotenv
@@ -26,10 +25,10 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).parent / "auto-issuez"))
 
-from bug_hunter.models import CodeIssue, Severity, IssueStatus, GitHubIssue, BugHuntState, RepoState
-from bug_hunter.config import BugHunterConfig, RepoConfig
 from bug_hunter.auto_fix import AutoFixer, FixResult
+from bug_hunter.config import BugHunterConfig, RepoConfig
 from bug_hunter.github_client import GitHubClient
+from bug_hunter.models import BugHuntState, GitHubIssue, IssueStatus, RepoState
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -54,12 +53,12 @@ POLL_INTERVAL = 60
 @dataclass
 class FixerState:
     """Tracks fixer state across runs."""
-    issues: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    last_processed: Dict[str, str] = field(default_factory=dict)
-    fixed_issue_ids: Set[str] = field(default_factory=set)  # Track issue IDs that have been fixed and PR'd
-    pr_cache: Dict[str, int] = field(default_factory=dict)  # Map issue_key -> PR number
+    issues: dict[str, dict[str, Any]] = field(default_factory=dict)
+    last_processed: dict[str, str] = field(default_factory=dict)
+    fixed_issue_ids: set[str] = field(default_factory=set)  # Track issue IDs that have been fixed and PR'd
+    pr_cache: dict[str, int] = field(default_factory=dict)  # Map issue_key -> PR number
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "issues": self.issues,
             "last_processed": self.last_processed,
@@ -68,7 +67,7 @@ class FixerState:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "FixerState":
+    def from_dict(cls, data: dict[str, Any]) -> "FixerState":
         return cls(
             issues=data.get("issues", {}),
             last_processed=data.get("last_processed", {}),
@@ -94,7 +93,7 @@ def save_state(state: FixerState):
         json.dump(state.to_dict(), f, indent=2)
 
 
-def get_repo_config(repo_full_name: str, config: BugHunterConfig) -> Optional[RepoConfig]:
+def get_repo_config(repo_full_name: str, config: BugHunterConfig) -> RepoConfig | None:
     """Get repo config for a repository."""
     for rc in config.repos:
         if rc.path == repo_full_name:
@@ -131,7 +130,7 @@ def get_default_branch(repo_config: RepoConfig, github_token: str) -> str:
         return "main"
 
 
-def process_repo_fixes(repo_config: RepoConfig, repo_state: RepoState, github_token: str, fixer_state: FixerState) -> List[FixResult]:
+def process_repo_fixes(repo_config: RepoConfig, repo_state: RepoState, github_token: str, fixer_state: FixerState) -> list[FixResult]:
     """Process auto-fixable issues for a single repository."""
     results = []
     
@@ -239,7 +238,7 @@ def process_repo_fixes(repo_config: RepoConfig, repo_state: RepoState, github_to
                                     fixer_state.fixed_issue_ids.add(issue_id)
                                 continue
                             
-                            logger.info(f"No existing PR found, proceeding to create branch and PR")
+                            logger.info("No existing PR found, proceeding to create branch and PR")
                             
                             # Create branch - handle case where branch already exists
                             branch_name = f"{repo_config.branch_prefix}{uuid.uuid4().hex[:8]}"
