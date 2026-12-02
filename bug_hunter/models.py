@@ -65,20 +65,24 @@ class CodeIssue:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CodeIssue:
-        """Create from dictionary."""
+        """Create from dictionary, tolerating missing optional fields."""
+        file_path = data.get("file_path", "")
+        line_number = data.get("line_number", 0)
+        rule_id = data.get("rule_id")
+        issue_id = data.get("id") or f"{file_path}:{line_number}:{rule_id}"
         return cls(
-            id=data["id"],
-            file_path=data["file_path"],
-            line_number=data["line_number"],
-            column=data["column"],
-            severity=Severity(data["severity"]),
-            message=data["message"],
-            rule_id=data.get("rule_id"),
+            id=issue_id,
+            file_path=file_path,
+            line_number=line_number,
+            column=data.get("column", 0),
+            severity=Severity(data.get("severity", "info")),
+            message=data.get("message", ""),
+            rule_id=rule_id,
             tool=data.get("tool", ""),
             status=IssueStatus(data.get("status", "open")),
             fix_available=data.get("fix_available", False),
             fixed_code=data.get("fixed_code"),
-            context=data.get("context", {}),
+            context=data.get("context") or {},
         )
 
 
@@ -93,6 +97,7 @@ class GitHubIssue:
     state: str = "open"
     html_url: str = ""
     assignees: list[str] = field(default_factory=list)
+    repository: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -103,7 +108,23 @@ class GitHubIssue:
             "state": self.state,
             "html_url": self.html_url,
             "assignees": self.assignees,
+            "repository": self.repository,
         }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> GitHubIssue:
+        """Create from dictionary, accepting ``url`` or ``html_url``."""
+        html_url = data.get("html_url") or data.get("url") or ""
+        return cls(
+            number=data.get("number", 0),
+            title=data.get("title", ""),
+            body=data.get("body", ""),
+            labels=data.get("labels") or [],
+            state=data.get("state", "open"),
+            html_url=html_url,
+            assignees=data.get("assignees") or [],
+            repository=data.get("repository"),
+        )
 
 
 @dataclass
@@ -130,11 +151,11 @@ class RepoState:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RepoState:
         return cls(
-            path=data["path"],
-            name=data["name"],
+            path=data.get("path", ""),
+            name=data.get("name") or data.get("repository") or "",
             last_scan=datetime.fromisoformat(data["last_scan"]) if data.get("last_scan") else None,
             issues=[CodeIssue.from_dict(i) for i in data.get("issues", [])],
-            open_prs=[GitHubIssue(**p) for p in data.get("open_prs", [])],
+            open_prs=[GitHubIssue.from_dict(p) for p in data.get("open_prs", [])],
             config=data.get("config", {}),
         )
 
