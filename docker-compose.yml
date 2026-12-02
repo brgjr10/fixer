@@ -27,11 +27,16 @@ services:
       - .env
     environment:
       PYTHONUNBUFFERED: "1"
+      FIXER_LOG_API_PORT: "7679"
+      FIXER_LOG_API_HOST: "0.0.0.0"
+    ports:
+      - "7679:7679"
     volumes:
       - ./worker.py:/app/worker.py:ro
       - ./bug_hunter:/app/bug_hunter:ro
       - /tmp/kilo/sortie-build-opencode/sortie:/usr/local/bin/opencode:ro
       - fixer-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     working_dir: /app
     restart: unless-stopped
     healthcheck:
