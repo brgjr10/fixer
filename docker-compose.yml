@@ -49,7 +49,26 @@ services:
     volumes:
       - fixer-data:/data
     working_dir: /app
+
+  bug-hunter-cron:
+    build: ../auto-issuez
+    container_name: fixer-bug-hunter-cron
+    env_file:
+      - .env
+    volumes:
+      - fixer-data:/data
+    working_dir: /app
     restart: unless-stopped
+    command: >
+      sh -c "
+        auto-issuez scan --repos "${AUTO_ISSUEZ_REPOS}" --output /data/.bug_hunt_state.json;
+        while true; do
+          sleep 21600;
+          auto-issuez scan --repos "${AUTO_ISSUEZ_REPOS}" --output /data/.bug_hunt_state.json;
+        done
+      "
+    depends_on:
+      - auto-issuez
 
 networks:
   default:
