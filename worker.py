@@ -97,6 +97,41 @@ def gh_headers(token: str) -> dict:
     }
 
 
+def get_accessible_repos(token: str) -> list[str]:
+    """Fetch all repositories accessible to the authenticated token (owner/repo format)."""
+    repos = []
+    page = 1
+    per_page = 100
+
+    while True:
+        url = f"{GITHUB_API}/user/repos"
+        params = {
+            "per_page": per_page,
+            "page": page,
+            "sort": "updated",
+            "direction": "desc",
+            "affiliation": "owner,collaborator,organization_member"
+        }
+        r = requests.get(url, headers=gh_headers(token), params=params, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+
+        if not data:
+            break
+
+        for repo in data:
+            full_name = repo.get("full_name")
+            if full_name:
+                repos.append(full_name)
+
+        if len(data) < per_page:
+            break
+        page += 1
+
+    log.info(f"Fetched {len(repos)} accessible repositories from GitHub API")
+    return repos
+
+
 def get_repo_issues(owner: str, repo: str, token: str, state: str = "open") -> list[dict]:
     url = f"{GITHUB_API}/repos/{owner}/{repo}/issues"
     params = {"state": state, "per_page": 100, "sort": "updated", "direction": "desc"}
@@ -201,22 +236,22 @@ def run_auto_fix(owner: str, repo: str, issue_number: int, issue_title: str, iss
     # 3. Commit changes
     # 4. Push branch
     # 5. Create PR
-    
+
     # For now, simulate a fix attempt
     tool = "auto-fix-bot"
     try:
         # Simulate fix logic - in reality this would do actual work
         log.info(f"Running auto-fix for {owner}/{repo}#{issue_number}")
-        
+
         # Create a branch
         branch = f"fix/issue-{issue_number}-{int(time.time())}"
         token = os.getenv("GITHUB_TOKEN")
         if not token:
             return False, tool, "No GITHUB_TOKEN"
-        
+
         if not create_branch(owner, repo, branch, token):
             return False, tool, "Branch creation failed"
-        
+
         # In a real implementation, make changes here and commit
         # For demo, we'll just create a simple PR
         pr_url = create_pr(
@@ -227,11 +262,11 @@ def run_auto_fix(owner: str, repo: str, issue_number: int, issue_title: str, iss
             base="main",
             token=token
         )
-        
+
         if pr_url:
             return True, tool, None
         return False, tool, "PR creation failed"
-        
+
     except Exception as e:
         return False, tool, str(e)
 
@@ -240,25 +275,25 @@ def process_repo_fixes(owner: str, repo: str, token: str, state: FixerState) -> 
     """Process auto-fixable issues for a single repo."""
     issues = get_repo_issues(owner, repo, token)
     log.info(f"Found {len(issues)} open issues in {owner}/{repo}")
-    
+
     for issue in issues:
         issue_id = f"{owner}/{repo}#{issue['number']}"
-        
+
         # Skip already processed
         if issue_id in state.processed_issue_ids:
             continue
-        
+
         # Check for auto-fixable label
         labels = get_issue_labels(owner, repo, issue["number"], token)
         if "auto-fixable" not in labels:
             state.processed_issue_ids.append(issue_id)
             continue
-        
+
         log.info(f"Attempting auto-fix for {issue_id}: {issue['title']}")
-        
+
         # Attempt fix
         success, tool, error = run_auto_fix(owner, repo, issue["number"], issue["title"], issue["body"] or "")
-        
+
         # Record fix attempt in history
         fix_entry = FixHistoryEntry(
             issue_id=issue_id,
@@ -268,7 +303,7 @@ def process_repo_fixes(owner: str, repo: str, token: str, state: FixerState) -> 
             error=error
         )
         state.fix_history.append(fix_entry)
-        
+
         if success:
             state.fixed_issue_ids.append(issue_id)
             log.info(f"Successfully fixed {issue_id}")
@@ -278,11 +313,11 @@ def process_repo_fixes(owner: str, repo: str, token: str, state: FixerState) -> 
         else:
             log.warning(f"Failed to fix {issue_id}: {error}")
             # Could add a "fix-failed" label here
-        
+
         state.processed_issue_ids.append(issue_id)
         state.last_processed = datetime.utcnow().isoformat() + "Z"
         save_state(state)
-    
+
     return state
 
 
@@ -291,19 +326,23 @@ def main(once: bool = False) -> None:
     if not token:
         log.error("GITHUB_TOKEN not set")
         return
-    
-    # Get repos to watch (from env or default)
-    repos_env = os.getenv("FIXER_REPOS", "")
-    if not repos_env:
-        log.error("FIXER_REPOS not set (format: owner/repo,owner/repo)")
-        return
-    
-    repos = [r.strip() for r in repos_env.split(",") if r.strip()]
-    log.info(f"Watching repos: {repos}")
-    
+
+    # Get repos to watch (from env or auto-discover)
+    repos_env = os.getenv("FIXER_REPOS", "").strip()
+    if repos_env:
+        repos = [r.strip() for r in repos_env.split(",") if r.strip()]
+        log.info(f"Watching repos from FIXER_REPOS: {repos}")
+    else:
+        log.info("FIXER_REPOS not set, discovering all accessible repositories...")
+        repos = get_accessible_repos(token)
+        if not repos:
+            log.error("No accessible repositories found")
+            return
+        log.info(f"Watching {len(repos)} discovered repos")
+
     state = load_state()
     log.info(f"Loaded state: {len(state.processed_issue_ids)} processed, {len(state.fixed_issue_ids)} fixed, {len(state.fix_history)} history entries")
-    
+
     while True:
         for repo_spec in repos:
             try:
@@ -311,13 +350,13 @@ def main(once: bool = False) -> None:
                 state = process_repo_fixes(owner, repo, token, state)
             except Exception as e:
                 log.error(f"Error processing {repo_spec}: {e}")
-        
+
         if once:
             break
-        
+
         log.info(f"Sleeping {POLL_SECONDS}s...")
         time.sleep(POLL_SECONDS)
-    
+
     save_state(state)
     log.info("Done")
 
