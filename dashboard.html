@@ -1,105 +1,207 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Issue Worker Dashboard</title>
-<style>
-:root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --accent-dim:#1f6feb; --border:#30363d; --card:#161b22; --green:#3fb950; --red:#f85149; --yellow:#d29922; --blue:#58a6ff; }
-*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
-body{background:var(--bg);color:var(--fg);min-height:100vh;padding:20px}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--border)}
-h1{font-size:1.5rem;font-weight:600}
-.status{display:flex;gap:16px;font-size:0.875rem}
-.badge{padding:2px 8px;border-radius:12px;font-weight:500;font-size:0.75rem;text-transform:uppercase}
-.badge-open{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
-.badge-progress{background:rgba(88,166,255,0.15);color:var(--blue);border:1px solid var(--blue)}
-.badge-done{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
-.badge-failed{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;transition:border-color 0.2s}
-.card:hover{border-color:var(--accent)}
-.card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;gap:12px}
-.issue-id{font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.8rem;color:var(--muted)}
-.issue-title{font-weight:600;font-size:1rem;line-height:1.4;flex:1}
-.issue-meta{font-size:0.75rem;color:var(--muted);margin-top:8px;display:flex;gap:16px;flex-wrap:wrap}
-.issue-meta span{display:flex;align-items:center;gap:4px}
-.result{margin-top:12px;padding:12px;background:rgba(0,0,0,0.3);border-radius:6px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.75rem;white-space:pre-wrap;max-height:200px;overflow:auto;color:var(--muted)}
-.result.success{color:var(--green)}
-.result.failed{color:var(--red)}
-.refresh-btn{padding:8px 16px;background:var(--accent-dim);color:white;border:none;border-radius:6px;cursor:pointer;font-weight:500}
-.refresh-btn:hover{background:var(--accent)}
-.last-updated{font-size:0.75rem;color:var(--muted)}
-.empty{text-align:center;padding:40px;color:var(--muted)}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fixer Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #c9d1d9; line-height: 1.6; min-height: 100vh; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid #30363d; }
+    .header h1 { font-size: 1.5rem; font-weight: 600; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1.25rem; }
+    .stat-value { font-size: 2rem; font-weight: 700; color: #58a6ff; }
+    .stat-label { font-size: 0.875rem; color: #8b949e; margin-top: 0.25rem; }
+    .section { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .section h2 { font-size: 1.1rem; font-weight: 600; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+    .table-wrapper { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    th, td { padding: 0.75rem; text-align: left; border-bottom: 1px solid #30363d; }
+    th { font-weight: 600; color: #8b949e; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    tr:hover { background: #21262d; }
+    .badge { display: inline-flex; align-items: center; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; }
+    .badge-success { background: #3fb95026; color: #3fb950; }
+    .badge-failed { background: #f8514926; color: #f85149; }
+    .badge-skipped { background: #d2992226; color: #d29922; }
+    .issue-link { color: #58a6ff; text-decoration: none; }
+    .issue-link:hover { text-decoration: underline; }
+    .timestamp { color: #8b949e; font-size: 0.8rem; white-space: nowrap; }
+    .error-text { color: #f85149; font-size: 0.8rem; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .empty-state { text-align: center; padding: 3rem; color: #8b949e; }
+    .refresh-btn { background: #238636; color: white; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.875rem; }
+    .refresh-btn:hover { background: #2ea043; }
+    .filter-bar { display: flex; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; }
+    .filter-select { background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.875rem; }
+    .pr-link { color: #a371f7; }
+  </style>
 </head>
 <body>
-<header>
-<h1>Issue Worker Dashboard</h1>
-<div class="status" id="summary"></div>
-</header>
-<div class="grid" id="grid"></div>
-<div style="margin-top:20px;display:flex;justify-content:space-between;align-items:center">
-<button class="refresh-btn" onclick="load()">Refresh Now</button>
-<span class="last-updated" id="lastUpdated">Never</span>
-</div>
-<script>
-const STATE_BADGE = {
-  open: 'badge-open', in_progress: 'badge-progress', done: 'badge-done', failed: 'badge-failed'
-};
-const STATE_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', failed: 'Failed' };
-
-async function load() {
-  try {
-    const res = await fetch('/issues.json');
-    if (!res.ok) throw new Error('Failed to load');
-    const issues = await res.json();
-    render(issues);
-    document.getElementById('lastUpdated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
-  } catch (e) {
-    console.error(e);
-    document.getElementById('grid').innerHTML = '<div class="empty">Failed to load issues</div>';
-  }
-}
-
-function render(issues) {
-  const grid = document.getElementById('grid');
-  if (!issues.length) { grid.innerHTML = '<div class="empty">No issues</div>'; return; }
-  
-  const counts = issues.reduce((acc, i) => { acc[i.state] = (acc[i.state]||0)+1; return acc; }, {});
-  document.getElementById('summary').innerHTML = Object.entries(counts)
-    .map(([state, count]) => `<span class="badge ${STATE_BADGE[state]||''}">${STATE_LABEL[state]||state}: ${count}</span>`).join('');
-  
-  grid.innerHTML = issues.map(issue => `
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div class="issue-title">${escapeHtml(issue.title)}</div>
-          <div class="issue-id">${escapeHtml(issue.identifier)}</div>
-        </div>
-        <span class="badge ${STATE_BADGE[issue.state]||''}">${STATE_LABEL[issue.state]||issue.state}</span>
-      </div>
-      <div class="issue-meta">
-        <span>Labels: ${(issue.labels||[]).join(', ') || '—'}</span>
-        ${issue.started_at ? `<span>Started: ${new Date(issue.started_at).toLocaleTimeString()}</span>` : ''}
-        ${issue.completed_at ? `<span>Completed: ${new Date(issue.completed_at).toLocaleTimeString()}</span>` : ''}
-      </div>
-      ${issue.last_result ? `
-        <div class="result ${issue.last_result.success ? 'success' : 'failed'}">
-${escapeHtml(JSON.stringify(issue.last_result, null, 2))}
-        </div>` : ''}
+  <div class="container">
+    <div class="header">
+      <h1>🔧 Fixer Dashboard</h1>
+      <button class="refresh-btn" onclick="loadState()">Refresh</button>
     </div>
-  `).join('');
-}
 
-function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
+    <div class="stats" id="stats">
+      <!-- Populated by JS -->
+    </div>
 
-load();
-setInterval(load, 10000);
-</script>
+    <div class="section">
+      <h2>📋 Fix History</h2>
+      <div class="filter-bar">
+        <select class="filter-select" id="statusFilter" onchange="renderHistory()">
+          <option value="">All Statuses</option>
+          <option value="success">Success</option>
+          <option value="failed">Failed</option>
+          <option value="skipped">Skipped</option>
+        </select>
+        <select class="filter-select" id="toolFilter" onchange="renderHistory()">
+          <option value="">All Tools</option>
+        </select>
+      </div>
+      <div class="table-wrapper">
+        <table id="historyTable">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Issue</th>
+              <th>Tool</th>
+              <th>Status</th>
+              <th>PR</th>
+              <th>Error</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+        <div id="emptyState" class="empty-state" style="display: none;">No fix history entries yet.</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>⚙️ State Info</h2>
+      <div class="table-wrapper">
+        <table>
+          <tbody id="stateInfo">
+            <!-- Populated by JS -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadState() {
+      try {
+        const response = await fetch('/api/state');
+        if (!response.ok) throw new Error('Failed to load state');
+        const state = await response.json();
+        renderStats(state);
+        renderHistory(state);
+        renderStateInfo(state);
+        populateToolFilter(state);
+      } catch (e) {
+        console.error(e);
+        document.getElementById('stats').innerHTML = '<div class="stat-card"><div class="stat-value">Error</div><div class="stat-label">Failed to load state</div></div>';
+      }
+    }
+
+    function renderStats(state) {
+      const stats = document.getElementById('stats');
+      stats.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-value">${state.processed_issue_ids?.length || 0}</div>
+          <div class="stat-label">Processed Issues</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${state.fixed_issue_ids?.length || 0}</div>
+          <div class="stat-label">Fixed Issues</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${state.fix_history?.length || 0}</div>
+          <div class="stat-label">Fix Attempts</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${state.fix_history?.filter(h => h.status === 'success').length || 0}</div>
+          <div class="stat-label">Successful Fixes</div>
+        </div>
+      `;
+    }
+
+    function populateToolFilter(state) {
+      const select = document.getElementById('toolFilter');
+      const tools = [...new Set(state.fix_history?.map(h => h.tool) || [])];
+      tools.forEach(tool => {
+        const option = document.createElement('option');
+        option.value = tool;
+        option.textContent = tool;
+        select.appendChild(option);
+      });
+    }
+
+    function renderHistory(state) {
+      const tbody = document.getElementById('historyBody');
+      const emptyState = document.getElementById('emptyState');
+      const statusFilter = document.getElementById('statusFilter').value;
+      const toolFilter = document.getElementById('toolFilter').value;
+
+      const history = state.fix_history || [];
+      const filtered = history.filter(h => {
+        if (statusFilter && h.status !== statusFilter) return false;
+        if (toolFilter && h.tool !== toolFilter) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      emptyState.style.display = 'none';
+      tbody.innerHTML = filtered.map(h => `
+        <tr>
+          <td class="timestamp">${formatDate(h.timestamp)}</td>
+          <td><a href="https://github.com/${h.issue_id.replace('#', '/issues/')}" class="issue-link" target="_blank">${h.issue_id}</a></td>
+          <td>${escapeHtml(h.tool)}</td>
+          <td><span class="badge badge-${h.status}">${h.status}</span></td>
+          <td>${h.pr_url ? `<a href="${h.pr_url}" class="pr-link" target="_blank">View PR</a>` : '-'}</td>
+          <td>${h.error ? `<span class="error-text" title="${escapeHtml(h.error)}">${escapeHtml(h.error)}</span>` : '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderStateInfo(state) {
+      const tbody = document.getElementById('stateInfo');
+      tbody.innerHTML = `
+        <tr><td><strong>Last Processed</strong></td><td>${state.last_processed ? formatDate(state.last_processed) : 'Never'}</td></tr>
+        <tr><td><strong>State File</strong></td><td>${STATE_PATH || '/data/.fixer_state.json'}</td></tr>
+      `;
+    }
+
+    function formatDate(iso) {
+      try {
+        const d = new Date(iso);
+        return d.toLocaleString(undefined, { 
+          year: 'numeric', month: 'short', day: 'numeric',
+          hour: '2-digit', minute: '2-digit', second: '2-digit'
+        });
+      } catch {
+        return iso;
+      }
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // Load on page load
+    loadState();
+  </script>
 </body>
 </html>

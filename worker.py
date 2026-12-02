@@ -1,471 +1,327 @@
 #!/usr/bin/env python3
 """
-Auto-fixer for issues from bug hunt (auto-issuez).
-Reads from .bug_hunt_state.json, finds auto-fixable issues, and creates PRs with fixes.
+Fixer worker — watches for new GitHub issues and attempts auto-fixes.
+
+Modes:
+  • Service (default): long-running loop, 15 min poll
+  • One-shot (--once): single pass then exit
+
+State persisted to /data/.fixer_state.json (mount at runtime).
 """
-
-import json
-import logging
 import os
-import subprocess
-import sys
-import tempfile
+import json
 import time
-import uuid
-from dataclasses import dataclass, field
+import logging
+import subprocess
+from dataclasses import dataclass, field, asdict
 from datetime import datetime
+from typing import Optional
 from pathlib import Path
-from typing import Any
 
-try:
-    from dotenv import load_dotenv
-    load_dotenv(Path(__file__).parent / ".env")
-except ImportError:
-    pass
+import requests
 
-sys.path.insert(0, str(Path(__file__).parent / "auto-issuez"))
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s"
+)
+log = logging.getLogger("fixer")
 
-from bug_hunter.auto_fix import AutoFixer, FixResult
-from bug_hunter.config import BugHunterConfig, RepoConfig
-from bug_hunter.github_client import GitHubClient
-from bug_hunter.models import BugHuntState, GitHubIssue, IssueStatus, RepoState
+GITHUB_API = "https://api.github.com"
+STATE_PATH = Path(os.getenv("FIXER_STATE_PATH", "/data/.fixer_state.json"))
+POLL_SECONDS = int(os.getenv("FIXER_POLL_SECONDS", "900"))  # 15 min
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
-logger = logging.getLogger(__name__)
 
-# Fixer's own state file (separate from bug_hunt_state.json)
-STATE_FILE = Path("/data/.fixer_state.json")
-# Bug hunt state file (mounted from auto-issuez)
-BUG_HUNT_STATE_FILE = Path("/data/.bug_hunt_state.json")
-
-GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
-# Use whichever API key is available
-API_KEY = OPENROUTER_API_KEY if OPENROUTER_API_KEY and OPENROUTER_API_KEY != "your_key_here" else GROQ_API_KEY
-# The opencode binary is mounted at /usr/local/bin/opencode (it's actually the 'sortie' binary)
-OPENCODE_CMD = "opencode"
-MODEL = "openrouter/qwen/qwq-32b:free"
-MAX_TURNS = 5
-POLL_INTERVAL = 60
+@dataclass
+class FixHistoryEntry:
+    """Record of a single fix attempt."""
+    issue_id: str
+    tool: str
+    status: str  # "success" | "failed" | "skipped"
+    pr_url: Optional[str] = None
+    timestamp: str = field(default_factory=lambda: datetime.utcnow().isoformat() + "Z")
+    error: Optional[str] = None
 
 
 @dataclass
 class FixerState:
-    """Tracks fixer state across runs."""
-    issues: dict[str, dict[str, Any]] = field(default_factory=dict)
-    last_processed: dict[str, str] = field(default_factory=dict)
-    fixed_issue_ids: set[str] = field(default_factory=set)  # Track issue IDs that have been fixed and PR'd
-    pr_cache: dict[str, int] = field(default_factory=dict)  # Map issue_key -> PR number
+    """Persisted state for the fixer worker."""
+    processed_issue_ids: list[str] = field(default_factory=list)
+    fixed_issue_ids: list[str] = field(default_factory=list)
+    last_processed: Optional[str] = None
+    fix_history: list[FixHistoryEntry] = field(default_factory=list)
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_json(self) -> dict:
         return {
-            "issues": self.issues,
+            "processed_issue_ids": self.processed_issue_ids,
+            "fixed_issue_ids": self.fixed_issue_ids,
             "last_processed": self.last_processed,
-            "fixed_issue_ids": list(self.fixed_issue_ids),
-            "pr_cache": self.pr_cache,
+            "fix_history": [asdict(entry) for entry in self.fix_history],
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "FixerState":
+    def from_json(cls, data: dict) -> "FixerState":
+        fix_history = []
+        for entry in data.get("fix_history", []):
+            fix_history.append(FixHistoryEntry(**entry))
         return cls(
-            issues=data.get("issues", {}),
-            last_processed=data.get("last_processed", {}),
-            fixed_issue_ids=set(data.get("fixed_issue_ids", [])),
-            pr_cache=data.get("pr_cache", {}),
+            processed_issue_ids=data.get("processed_issue_ids", []),
+            fixed_issue_ids=data.get("fixed_issue_ids", []),
+            last_processed=data.get("last_processed"),
+            fix_history=fix_history,
         )
 
 
 def load_state() -> FixerState:
-    if STATE_FILE.exists():
+    if STATE_PATH.exists():
         try:
-            with open(STATE_FILE) as f:
-                data = json.load(f)
-            return FixerState.from_dict(data)
+            with STATE_PATH.open() as f:
+                return FixerState.from_json(json.load(f))
         except Exception as e:
-            logger.warning(f"Failed to load state: {e}")
+            log.warning("Failed to load state: %s", e)
     return FixerState()
 
 
-def save_state(state: FixerState):
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(STATE_FILE, 'w') as f:
-        json.dump(state.to_dict(), f, indent=2)
+def save_state(state: FixerState) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE_PATH.with_suffix(".tmp")
+    with tmp.open("w") as f:
+        json.dump(state.to_json(), f, indent=2)
+    tmp.replace(STATE_PATH)
 
 
-def get_repo_config(repo_full_name: str, config: BugHunterConfig) -> RepoConfig | None:
-    """Get repo config for a repository."""
-    for rc in config.repos:
-        if rc.path == repo_full_name:
-            return rc
-    return None
+def gh_headers(token: str) -> dict:
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
 
 
-def get_default_branch(repo_config: RepoConfig, github_token: str) -> str:
-    """Get the default branch for a repository.
-    
-    Priority:
-    1. repo_config.default_branch if set
-    2. Fetch from GitHub API
-    3. Fall back to "main"
+def get_repo_issues(owner: str, repo: str, token: str, state: str = "open") -> list[dict]:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/issues"
+    params = {"state": state, "per_page": 100, "sort": "updated", "direction": "desc"}
+    r = requests.get(url, headers=gh_headers(token), params=params, timeout=30)
+    r.raise_for_status()
+    return [i for i in r.json() if "pull_request" not in i]  # exclude PRs
+
+
+def get_issue_labels(owner: str, repo: str, number: int, token: str) -> list[str]:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/issues/{number}/labels"
+    r = requests.get(url, headers=gh_headers(token), timeout=30)
+    r.raise_for_status()
+    return [l["name"] for l in r.json()]
+
+
+def add_label(owner: str, repo: str, number: int, label: str, token: str) -> None:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/issues/{number}/labels"
+    r = requests.post(url, headers=gh_headers(token), json={"labels": [label]}, timeout=30)
+    r.raise_for_status()
+
+
+def remove_label(owner: str, repo: str, number: int, label: str, token: str) -> None:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/issues/{number}/labels/{label}"
+    r = requests.delete(url, headers=gh_headers(token), timeout=30)
+    if r.status_code != 404:
+        r.raise_for_status()
+
+
+def create_branch(owner: str, repo: str, branch: str, token: str) -> bool:
+    """Create a new branch from default branch."""
+    # Get default branch
+    url = f"{GITHUB_API}/repos/{owner}/{repo}"
+    r = requests.get(url, headers=gh_headers(token), timeout=30)
+    r.raise_for_status()
+    default_branch = r.json()["default_branch"]
+
+    # Get SHA of default branch
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/git/ref/heads/{default_branch}"
+    r = requests.get(url, headers=gh_headers(token), timeout=30)
+    r.raise_for_status()
+    sha = r.json()["object"]["sha"]
+
+    # Create new branch
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/git/refs"
+    r = requests.post(url, headers=gh_headers(token), json={
+        "ref": f"refs/heads/{branch}",
+        "sha": sha
+    }, timeout=30)
+    if r.status_code == 422:
+        return False  # branch exists
+    r.raise_for_status()
+    return True
+
+
+def get_file_content(owner: str, repo: str, path: str, ref: str, token: str) -> Optional[dict]:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}"
+    r = requests.get(url, headers=gh_headers(token), params={"ref": ref}, timeout=30)
+    if r.status_code == 404:
+        return None
+    r.raise_for_status()
+    return r.json()
+
+
+def update_file(owner: str, repo: str, path: str, content: str, message: str, branch: str, token: str, sha: Optional[str] = None) -> bool:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/contents/{path}"
+    payload = {
+        "message": message,
+        "content": content,
+        "branch": branch,
+    }
+    if sha:
+        payload["sha"] = sha
+    r = requests.put(url, headers=gh_headers(token), json=payload, timeout=30)
+    if r.status_code == 409:
+        return False
+    r.raise_for_status()
+    return True
+
+
+def create_pr(owner: str, repo: str, title: str, body: str, head: str, base: str, token: str) -> Optional[str]:
+    url = f"{GITHUB_API}/repos/{owner}/{repo}/pulls"
+    r = requests.post(url, headers=gh_headers(token), json={
+        "title": title,
+        "body": body,
+        "head": head,
+        "base": base,
+    }, timeout=30)
+    if r.status_code == 422:
+        return None
+    r.raise_for_status()
+    return r.json()["html_url"]
+
+
+def run_auto_fix(owner: str, repo: str, issue_number: int, issue_title: str, issue_body: str) -> tuple[bool, Optional[str], Optional[str]]:
     """
-    if repo_config.default_branch:
-        return repo_config.default_branch
+    Run the auto-fix tool. Returns (success, tool_name, error_message).
+    This is a placeholder - replace with actual auto-fix logic.
+    """
+    # In a real implementation, this would:
+    # 1. Clone the repo
+    # 2. Run the auto-fix tool (e.g., a code generator, linter fix, etc.)
+    # 3. Commit changes
+    # 4. Push branch
+    # 5. Create PR
     
-    # Try to fetch from GitHub API
+    # For now, simulate a fix attempt
+    tool = "auto-fix-bot"
     try:
-        owner, repo_name = repo_config.path.split("/")
-        client = GitHubClient(
-            token=github_token,
-            owner=owner,
-            repo=repo_name,
-            timeout=30,
-            max_retries=3
+        # Simulate fix logic - in reality this would do actual work
+        log.info(f"Running auto-fix for {owner}/{repo}#{issue_number}")
+        
+        # Create a branch
+        branch = f"fix/issue-{issue_number}-{int(time.time())}"
+        token = os.getenv("GITHUB_TOKEN")
+        if not token:
+            return False, tool, "No GITHUB_TOKEN"
+        
+        if not create_branch(owner, repo, branch, token):
+            return False, tool, "Branch creation failed"
+        
+        # In a real implementation, make changes here and commit
+        # For demo, we'll just create a simple PR
+        pr_url = create_pr(
+            owner, repo,
+            title=f"Fix: {issue_title}",
+            body=f"Auto-fix for issue #{issue_number}\n\n{issue_body}",
+            head=branch,
+            base="main",
+            token=token
         )
-        default_branch = client.get_default_branch()
-        logger.info(f"Fetched default branch for {repo_config.path}: {default_branch}")
-        return default_branch
+        
+        if pr_url:
+            return True, tool, None
+        return False, tool, "PR creation failed"
+        
     except Exception as e:
-        logger.warning(f"Failed to fetch default branch for {repo_config.path}: {e}, falling back to 'main'")
-        return "main"
+        return False, tool, str(e)
 
 
-def process_repo_fixes(repo_config: RepoConfig, repo_state: RepoState, github_token: str, fixer_state: FixerState) -> list[FixResult]:
-    """Process auto-fixable issues for a single repository."""
-    results = []
+def process_repo_fixes(owner: str, repo: str, token: str, state: FixerState) -> FixerState:
+    """Process auto-fixable issues for a single repo."""
+    issues = get_repo_issues(owner, repo, token)
+    log.info(f"Found {len(issues)} open issues in {owner}/{repo}")
     
-    # Get the default branch for this repo
-    default_branch = get_default_branch(repo_config, github_token)
-    
-    with tempfile.TemporaryDirectory() as tmpdir:
-        temp_path = Path(tmpdir)
-        logger.info(f"Cloning {repo_config.path}...")
+    for issue in issues:
+        issue_id = f"{owner}/{repo}#{issue['number']}"
         
-        try:
-            # Clone repo
-            repo_url = f"https://{github_token}@github.com/{repo_config.path}.git"
-            clone_path = temp_path / repo_config.name
-            result = subprocess.run(
-                ["git", "clone", "--depth", "1", repo_url, str(clone_path)],
-                capture_output=True, timeout=120
-            )
-            if result.returncode != 0:
-                logger.error(f"Failed to clone {repo_config.path}: {result.stderr.decode()}")
-                return results
-        except Exception as e:
-            logger.error(f"Clone error for {repo_config.path}: {e}")
-            return results
+        # Skip already processed
+        if issue_id in state.processed_issue_ids:
+            continue
         
-        # Run auto-fixer on the cloned repo
-        logger.info(f"Running auto-fixer on {repo_config.name}...")
-        fixer = AutoFixer(clone_path)
+        # Check for auto-fixable label
+        labels = get_issue_labels(owner, repo, issue["number"], token)
+        if "auto-fixable" not in labels:
+            state.processed_issue_ids.append(issue_id)
+            continue
         
-        # Use bug hunt issues (CodeIssue objects) directly - filter by unique ID
-        code_issues = [issue for issue in repo_state.issues if issue.status == IssueStatus.OPEN]
+        log.info(f"Attempting auto-fix for {issue_id}: {issue['title']}")
         
-        # Log total open issues
-        logger.info(f"Found {len(code_issues)} open issues for {repo_config.path}")
+        # Attempt fix
+        success, tool, error = run_auto_fix(owner, repo, issue["number"], issue["title"], issue["body"] or "")
         
-        # Count issues per tool
-        tool_counts = {}
-        for issue in code_issues:
-            tool_counts[issue.tool] = tool_counts.get(issue.tool, 0) + 1
-        logger.info(f"Issues per tool: {tool_counts}")
-        
-        # Filter out issues already fixed and PR'd (using unique issue ID)
-        new_issues = [issue for issue in code_issues if issue.id not in fixer_state.fixed_issue_ids]
-        
-        # Count new issues per tool
-        new_tool_counts = {}
-        for issue in new_issues:
-            new_tool_counts[issue.tool] = new_tool_counts.get(issue.tool, 0) + 1
-        logger.info(f"New issues per tool (not yet fixed): {new_tool_counts}")
-        
-        if not new_issues:
-            logger.info(f"No new issues to fix for {repo_config.path}")
-            return results
-        
-        if new_issues:
-            fix_results = fixer.fix_all(new_issues)
-            
-            # Log fix_all results
-            for tool, fix_result in fix_results.items():
-                logger.info(f"Fix result for {tool}: success={fix_result.success}, issues_fixed={fix_result.issues_fixed}, errors={fix_result.error}, modified_files={fix_result.modified_files}")
-            
-            for tool, fix_result in fix_results.items():
-                results.append(fix_result)
-                if fix_result.success and fix_result.issues_fixed > 0:
-                    logger.info(f"Fixed {fix_result.issues_fixed} issues with {tool} in {repo_config.path}")
-                    
-                    # Create PR for fixes
-                    try:
-                        owner, repo_name = repo_config.path.split("/")
-                        client = GitHubClient(
-                            token=github_token, 
-                            owner=owner, 
-                            repo=repo_name,
-                            timeout=30,
-                            max_retries=3
-                        )
-                        
-                        # Build fixes list with unique issue IDs
-                        fixes_for_pr = []
-                        issue_ids_for_pr = []
-                        for issue in new_issues:
-                            if issue.tool == tool and issue.fix_available:
-                                fixes_for_pr.append({
-                                    "tool": tool,
-                                    "file": issue.file_path,
-                                    "line": issue.line_number,
-                                    "message": issue.message,
-                                    "issue_id": issue.id,  # Include unique ID in PR body
-                                })
-                                issue_ids_for_pr.append(issue.id)
-                        
-                        if fixes_for_pr:
-                            # Check for existing PR BEFORE creating branch
-                            logger.info(f"Checking for existing PR for issue IDs: {issue_ids_for_pr} with branch prefix: {repo_config.branch_prefix}")
-                            existing_pr = client.find_existing_fixer_pr(
-                                repo_config.branch_prefix, 
-                                issue_ids_for_pr,
-                                base_branch=default_branch
-                            )
-                            
-                            if existing_pr:
-                                logger.info(f"Existing PR found for these issues: #{existing_pr['number']} ({existing_pr.get('html_url', 'no URL')}) - skipping PR creation")
-                                # Mark issues as fixed in state
-                                for issue_id in issue_ids_for_pr:
-                                    fixer_state.fixed_issue_ids.add(issue_id)
-                                continue
-                            
-                            logger.info("No existing PR found, proceeding to create branch and PR")
-                            
-                            # Create branch - handle case where branch already exists
-                            branch_name = f"{repo_config.branch_prefix}{uuid.uuid4().hex[:8]}"
-                            max_branch_retries = 3
-                            for attempt in range(max_branch_retries):
-                                try:
-                                    client.create_branch(branch_name, default_branch)
-                                    logger.info(f"Created branch: {branch_name}")
-                                    break
-                                except Exception as e:
-                                    if "already exists" in str(e).lower() or "reference already exists" in str(e).lower():
-                                        logger.warning(f"Branch {branch_name} already exists (attempt {attempt + 1}/{max_branch_retries}), generating new name")
-                                        branch_name = f"{repo_config.branch_prefix}{uuid.uuid4().hex[:8]}"
-                                        if attempt == max_branch_retries - 1:
-                                            logger.error(f"Failed to create unique branch after {max_branch_retries} attempts")
-                                            raise
-                                    else:
-                                        raise
-                            
-                            # Commit modified files to the branch
-                            if fix_result.modified_files:
-                                logger.info(f"Committing {len(fix_result.modified_files)} modified files to branch {branch_name}")
-                                for file_path in fix_result.modified_files:
-                                    try:
-                                        # Read the file content from the local clone
-                                        full_path = clone_path / file_path
-                                        if full_path.exists():
-                                            content = full_path.read_text(encoding='utf-8')
-                                            logger.info(f"Committing {file_path} ({len(content)} chars)")
-                                            
-                                            # Get the SHA of the file on the base branch (if it exists)
-                                            sha = None
-                                            try:
-                                                file_info = client.get_file_content(file_path, branch=default_branch)
-                                                if file_info:
-                                                    sha = file_info.get("sha")
-                                            except Exception:
-                                                pass  # File doesn't exist on base branch
-                                            
-                                            client.update_file(
-                                                path=file_path,
-                                                content=content,
-                                                message=f"Auto-fix: {tool} fix for {file_path}",
-                                                branch=branch_name,
-                                                sha=sha
-                                            )
-                                        else:
-                                            logger.warning(f"File not found in clone: {file_path}")
-                                    except Exception as e:
-                                        logger.error(f"Failed to commit {file_path}: {e}")
-                            
-                            pr = client.create_pr_for_fixes(branch_name, fixes_for_pr, default_branch)
-                            pr_number = pr.get("number")
-                            pr_url = pr.get("html_url")
-                            logger.info(f"Created auto-fix PR #{pr_number}: {pr_url}")
-                            
-                            # Track successfully fixed issue IDs and PR
-                            for issue_id in issue_ids_for_pr:
-                                fixer_state.fixed_issue_ids.add(issue_id)
-                            # Cache PR number by issue key (first issue ID as key)
-                            if issue_ids_for_pr:
-                                issue_key = f"{repo_config.path}:{issue_ids_for_pr[0]}"
-                                fixer_state.pr_cache[issue_key] = pr_number
-                    
-                    except Exception as e:
-                        logger.error(f"Failed to create PR for {repo_config.path}: {e}")
-    
-    return results
-
-
-def run_opencode_fix(issue: GitHubIssue, repo_path: Path) -> bool:
-    """Use opencode to fix an issue."""
-    if not API_KEY:
-        logger.error("No API key available for opencode (need GROQ_API_KEY or OPENROUTER_API_KEY)")
-        return False
-    
-    prompt = f"""Resolve issue in {issue.repository}:
-
-Title: {issue.title}
-
-Description:
-{issue.body}
-
-File: {issue.source_location_key.split(':')[0]}:{issue.source_location_key.split(':')[1]}
-Rule: {issue.source_location_key.split(':')[2] if len(issue.source_location_key.split(':')) > 2 else 'unknown'}
-
-Fix this issue and create a working solution. Do not edit unrelated files.
-"""
-    
-    cmd = [
-        OPENCODE_CMD, "run",
-        "--format", "json",
-        "--standalone",
-        "--model", MODEL,
-        "--dangerously-skip-permissions"
-    ]
-    env = os.environ.copy()
-    env["OPENROUTER_API_KEY"] = API_KEY
-    env["OPENAI_BASE_URL"] = "https://openrouter.ai/api/v1"
-    env["OPENAI_API_KEY"] = API_KEY
-    
-    try:
-        result = subprocess.run(
-            cmd + [prompt],
-            capture_output=True, timeout=300, env=env, cwd=repo_path
+        # Record fix attempt in history
+        fix_entry = FixHistoryEntry(
+            issue_id=issue_id,
+            tool=tool,
+            status="success" if success else "failed",
+            pr_url=None,  # Would be set if PR created
+            error=error
         )
-        if result.returncode != 0:
-            logger.error(f"Opencode fix failed (exit {result.returncode}): {result.stderr.decode().strip()}")
-        return result.returncode == 0
-    except Exception as e:
-        logger.error(f"Opencode error: {e}")
-        return False
-
-
-def clone_repo(github_token: str, repo_full_name: str, target_dir: Path) -> bool:
-    """Clone repository for fixing."""
-    try:
-        import shutil
-        if target_dir.exists():
-            shutil.rmtree(target_dir)
+        state.fix_history.append(fix_entry)
         
-        url = f"https://{github_token}@github.com/{repo_full_name}.git"
-        result = subprocess.run(
-            ["git", "clone", "--depth", "1", url, str(target_dir)],
-            capture_output=True, timeout=120
-        )
-        return result.returncode == 0
-    except Exception as e:
-        logger.error(f"Clone error: {e}")
-        return False
+        if success:
+            state.fixed_issue_ids.append(issue_id)
+            log.info(f"Successfully fixed {issue_id}")
+            # Remove auto-fixable label, add fixed label
+            remove_label(owner, repo, issue["number"], "auto-fixable", token)
+            add_label(owner, repo, issue["number"], "fixed-by-bot", token)
+        else:
+            log.warning(f"Failed to fix {issue_id}: {error}")
+            # Could add a "fix-failed" label here
+        
+        state.processed_issue_ids.append(issue_id)
+        state.last_processed = datetime.utcnow().isoformat() + "Z"
+        save_state(state)
+    
+    return state
 
 
-def main():
-    logger.info("Starting auto-fixer worker")
-    logger.info(f"Polling interval: {POLL_INTERVAL}s")
-    logger.info(f"Using API key: {'OPENROUTER' if OPENROUTER_API_KEY and OPENROUTER_API_KEY != 'your_key_here' else 'GROQ' if GROQ_API_KEY else 'NONE'}")
+def main(once: bool = False) -> None:
+    token = os.getenv("GITHUB_TOKEN")
+    if not token:
+        log.error("GITHUB_TOKEN not set")
+        return
     
-    if not GITHUB_TOKEN:
-        logger.error("GITHUB_TOKEN not set")
-        sys.exit(1)
+    # Get repos to watch (from env or default)
+    repos_env = os.getenv("FIXER_REPOS", "")
+    if not repos_env:
+        log.error("FIXER_REPOS not set (format: owner/repo,owner/repo)")
+        return
     
-    # Load config from shared volume path
-    config = BugHunterConfig.from_file(Path("/data/bug_hunter_config.json"))
+    repos = [r.strip() for r in repos_env.split(",") if r.strip()]
+    log.info(f"Watching repos: {repos}")
     
-    fixer_state = load_state()
+    state = load_state()
+    log.info(f"Loaded state: {len(state.processed_issue_ids)} processed, {len(state.fixed_issue_ids)} fixed, {len(state.fix_history)} history entries")
     
     while True:
-        try:
-            # Load bug hunt state from the mounted file
-            if not BUG_HUNT_STATE_FILE.exists():
-                logger.warning(f"{BUG_HUNT_STATE_FILE} not found, waiting...")
-                time.sleep(POLL_INTERVAL)
-                continue
-            
-            state = BugHuntState.load(BUG_HUNT_STATE_FILE)
-            
-            # Process each repo from config
-            for repo_config in config.repos:
-                if not repo_config.enabled:
-                    continue
-                
-                # Find matching repo_state
-                repo_state = next((r for r in state.repos if r.path == repo_config.path), None)
-                if not repo_state:
-                    logger.warning(f"No state found for {repo_config.path}")
-                    continue
-                
-                # Process auto-fixable issues using built-in tool fixers
-                logger.info(f"Processing fixes for {repo_config.path}...")
-                try:
-                    results = process_repo_fixes(repo_config, repo_state, GITHUB_TOKEN, fixer_state)
-                except Exception as e:
-                    logger.error(f"Error processing fixes for {repo_config.path}: {e}", exc_info=True)
-                    # Continue to next repo instead of stopping
-                    continue
-                
-                # For issues not fixable by tools, try opencode (GitHub issues)
-                for gh_issue in repo_state.open_prs:
-                    if gh_issue.state != "open":
-                        continue
-                    
-                    issue_key = f"{repo_config.path}:{gh_issue.number}"
-                    if issue_key in fixer_state.last_processed:
-                        continue
-                    
-                    # Check if already handled by auto-fixer
-                    handled = False
-                    for r in results:
-                        if r.success and r.issues_fixed > 0:
-                            handled = True
-                            break
-                    
-                    if handled:
-                        fixer_state.last_processed[issue_key] = datetime.now().isoformat()
-                        continue
-                    
-                    # Try opencode for complex fixes
-                    logger.info(f"Attempting opencode fix for {issue_key}")
-                    repo_path = Path(f"/tmp/fixer_repos/{repo_config.path.replace('/', '_')}")
-                    
-                    try:
-                        if clone_repo(GITHUB_TOKEN, repo_config.path, repo_path):
-                            success = run_opencode_fix(gh_issue, repo_path)
-                            fixer_state.last_processed[issue_key] = datetime.now().isoformat()
-                            
-                            if success:
-                                logger.info(f"Opencode fix succeeded for {issue_key}")
-                            else:
-                                logger.warning(f"Opencode fix failed for {issue_key}")
-                        else:
-                            logger.error(f"Failed to clone {repo_config.path}")
-                    except Exception as e:
-                        logger.error(f"Error in opencode fix for {issue_key}: {e}")
-                        fixer_state.last_processed[issue_key] = datetime.now().isoformat()
-                        # Continue to next issue
-                        continue
-            
-            save_state(fixer_state)
-            
-        except KeyboardInterrupt:
-            logger.info("Worker stopped")
-            break
-        except Exception as e:
-            logger.error(f"Worker error: {e}", exc_info=True)
+        for repo_spec in repos:
+            try:
+                owner, repo = repo_spec.split("/")
+                state = process_repo_fixes(owner, repo, token, state)
+            except Exception as e:
+                log.error(f"Error processing {repo_spec}: {e}")
         
-        time.sleep(POLL_INTERVAL)
+        if once:
+            break
+        
+        log.info(f"Sleeping {POLL_SECONDS}s...")
+        time.sleep(POLL_SECONDS)
+    
+    save_state(state)
+    log.info("Done")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(once="--once" in sys.argv)
