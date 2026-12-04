@@ -14,8 +14,6 @@ RUN curl -fsSL https://opencode.ai/v2/install | bash && /root/.opencode/bin/open
 ENV PATH="/root/.opencode/bin:${PATH}"
 # Copy bug_hunter package and config
 COPY bug_hunter/ ./bug_hunter/
-COPY bug_hunter_config.json .
-COPY .bug_hunt_state.json .
 COPY worker.py .
 # Healthcheck
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
