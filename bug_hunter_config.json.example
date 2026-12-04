@@ -1,0 +1,33 @@
+{
+  "repos": [
+    {
+      "path": "owner/sample-project",
+      "name": "sample-project",
+      "enabled": true,
+      "tools": ["ruff", "eslint", "golangci-lint", "clippy"],
+      "auto_fix": true,
+      "create_pr": true,
+      "branch_prefix": "bugfix/",
+      "exclude_patterns": ["**/node_modules/**", "**/target/**", "**/.git/**"],
+      "tool_configs": {}
+    },
+    {
+      "path": "owner/another-project",
+      "name": "another-project",
+      "enabled": false,
+      "tools": ["ruff", "eslint"],
+      "auto_fix": false,
+      "create_pr": false,
+      "branch_prefix": "bugfix/",
+      "exclude_patterns": ["**/node_modules/**", "**/target/**", "**/.git/**"],
+      "tool_configs": {}
+    }
+  ],
+  "github_token": null,
+  "github_owner": null,
+  "default_branch": "main",
+  "max_issues_per_pr": 10,
+  "scan_interval_hours": 24,
+  "state_file": ".bug_hunt_state.json",
+  "log_level": "INFO"
+}
