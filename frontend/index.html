@@ -1,390 +1,495 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Auto-Fixer Dashboard</title>
-<style>
-:root { --bg:#0d1117; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --accent-dim:#1f6feb; --border:#30363d; --card:#161b22; --green:#3fb950; --red:#f85149; --yellow:#d29922; --blue:#58a6ff; --purple:#a371f7; }
-*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
-body{background:var(--bg);color:var(--fg);min-height:100vh;padding:20px}
-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--border)}
-h1{font-size:1.5rem;font-weight:600}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:16px;margin-bottom:24px}
-.stat{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px}
-.stat h3{font-size:0.75rem;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
-.stat .value{font-size:2rem;font-weight:600}
-.stat.critical .value{color:var(--red)}
-.stat.warning .value{color:var(--yellow)}
-.stat.success .value{color:var(--green)}
-.stat.info .value{color:var(--blue)}
-.tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:1px solid var(--border)}
-.tab{padding:12px 20px;background:none;border:none;color:var(--muted);font-size:0.875rem;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all 150ms ease}
-.tab:hover{color:var(--text);background:var(--card)}
-.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
-.tab-panel{display:none}
-.tab-panel.active{display:block;animation:fadeIn 150ms ease}
-@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:16px;transition:border-color 0.2s}
-.card:hover{border-color:var(--accent)}
-.card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;gap:12px}
-.issue-id{font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.8rem;color:var(--muted)}
-.issue-title{font-weight:600;font-size:1rem;line-height:1.4;flex:1}
-.issue-meta{font-size:0.75rem;color:var(--muted);margin-top:8px;display:flex;gap:16px;flex-wrap:wrap}
-.issue-meta span{display:flex;align-items:center;gap:4px}
-.badge{padding:2px 8px;border-radius:12px;font-weight:500;font-size:0.75rem;text-transform:uppercase}
-.badge-open{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
-.badge-in_progress{background:rgba(88,166,255,0.15);color:var(--blue);border:1px solid var(--blue)}
-.badge-done{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
-.badge-failed{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
-.badge-tool{background:var(--bg);color:var(--purple);border:1px solid var(--purple)}
-.badge-severity-critical{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
-.badge-severity-high{background:rgba(248,81,73,0.15);color:var(--red);border:1px solid var(--red)}
-.badge-severity-medium{background:rgba(210,153,34,0.15);color:var(--yellow);border:1px solid var(--yellow)}
-.badge-severity-low{background:rgba(63,185,80,0.15);color:var(--green);border:1px solid var(--green)}
-.result{margin-top:12px;padding:12px;background:rgba(0,0,0,0.3);border-radius:6px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:0.75rem;white-space:pre-wrap;max-height:200px;overflow:auto;color:var(--muted)}
-.result.success{color:var(--green)}
-.result.failed{color:var(--red)}
-.toolbar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center}
-.refresh-btn{padding:8px 16px;background:var(--accent-dim);color:white;border:none;border-radius:6px;cursor:pointer;font-weight:500}
-.refresh-btn:hover{background:var(--accent)}
-.last-updated{font-size:0.75rem;color:var(--muted)}
-.empty{text-align:center;padding:40px;color:var(--muted)}
-.filter-bar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap}
-.filter-bar select,.filter-bar input{background:var(--bg);border:1px solid var(--border);color:var(--fg);padding:8px 12px;border-radius:6px;font-size:0.875rem}
-.filter-bar select:focus,.filter-bar input:focus{outline:none;border-color:var(--accent)}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Issuez — Cross-Repo GitHub Issue Tracker</title>
+  <meta name="description" content="Aggregate and manage all your GitHub issues across repositories in one place.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📋</text></svg>">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+
+  <!-- GitHub Pages serves this app statically and cannot set response headers, so the
+       policy travels in the document. frame-ancestors is ignored in a meta CSP and must
+       be set by the host as X-Frame-Options: DENY to block framing. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com https://camo.githubusercontent.com; connect-src 'self' https://api.github.com http://localhost:7679; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <script type="module" crossorigin>(function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const n of document.querySelectorAll('link[rel="modulepreload"]'))s(n);new MutationObserver(n=>{for(const i of n)if(i.type==="childList")for(const r of i.addedNodes)r.tagName==="LINK"&&r.rel==="modulepreload"&&s(r)}).observe(document,{childList:!0,subtree:!0});function o(n){const i={};return n.integrity&&(i.integrity=n.integrity),n.referrerPolicy&&(i.referrerPolicy=n.referrerPolicy),n.crossOrigin==="use-credentials"?i.credentials="include":n.crossOrigin==="anonymous"?i.credentials="omit":i.credentials="same-origin",i}function s(n){if(n.ep)return;n.ep=!0;const i=o(n);fetch(n.href,i)}})();const S=(e,t=document)=>t.querySelector(e),Se=(e,t=document)=>Array.from(t.querySelectorAll(e)),f=(e,...t)=>e.reduce((o,s,n)=>o+s+(t[n]??""),""),m=e=>String(e??"").replace(/[&<>"']/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[t]),Ie=(e,t)=>{let o;return(...s)=>{clearTimeout(o),o=setTimeout(()=>e(...s),t)}},Ee=e=>new Date(e).toLocaleDateString(void 0,{year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}),le=e=>{const t=Math.max(0,Math.floor((Date.now()-new Date(e).getTime())/1e3));return t<60?t+"s ago":t<3600?Math.floor(t/60)+"m ago":t<86400?Math.floor(t/3600)+"h ago":Math.floor(t/86400)+"d ago"},xe={critical:0,high:1,medium:2,low:3},D={critical:"Critical",high:"High",medium:"Medium",low:"Low"},M={todo:"To Do","in-progress":"In Progress",done:"Done"},Ae=["critical","high","medium","low"],Le=["todo","in-progress","done"],V="issuez_token",F="issuez_layout",R="issuez_theme",$=e=>{var t;return((t=e.labels.find(o=>o.name.startsWith("priority:")))==null?void 0:t.name.replace("priority:",""))||null},k=e=>{var t;return((t=e.labels.find(o=>o.name.startsWith("status:")))==null?void 0:t.name.replace("status:",""))||null},Z=e=>xe[$(e)]??99,Y=e=>Ae.includes($(e))?$(e):"none",J=e=>Le.includes(k(e))?k(e):"todo",z=e=>e.replace("#",""),ce=e=>encodeURI(e),de=e=>e||"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='%236e7681'/></svg>",he=()=>!!sessionStorage.getItem(V),ue=(e,t,o)=>{const s=[...e];return s.sort((n,i)=>{let r=0;switch(t){case"priority":r=Z(n)-Z(i);break;case"updated":r=new Date(i.updated_at)-new Date(n.updated_at);break}return o==="asc"?-r:r}),s},pe={issues:[],filteredIssues:[],repos:[],user:null,loading:!1,error:null,searchQuery:"",filterState:"all",filterAssignee:"all",showArchivedRepos:!0,sortBy:"priority",sortDir:"desc",selectedIssue:null,showSettings:!1,showWelcome:!1,theme:"dark",layout:{},view:"issues",logs:{entries:[],loading:!1,error:null,filters:{service:"all",level:"all",since:"",until:"",tail:1000},autoRefresh:!1,autoRefreshInterval:5000,lastFetch:null}},ge=()=>{try{const e=localStorage.getItem(R);return e||"dark"}catch{return"dark"}},me=()=>{try{const e=localStorage.getItem(F);return e?JSON.parse(e):{}}catch{return{}}},be=()=>{try{const e=sessionStorage.getItem(V);return e||null}catch{return null}},ve=()=>{const e=ge();document.documentElement.setAttribute("data-theme",e)},we=()=>{const e=S("#toast-container");return e||(document.body.insertAdjacentHTML("beforeend",'<div id="toast-container"></div>'),S("#toast-container"))},g=(e,t="info")=>{const o=we();if(!o)return;o.insertAdjacentHTML("beforeend",f`
+    <div class="toast toast-${t} fade-in">
+      <span>${m(e)}</span>
+      <button class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+    </div>
+  `),setTimeout(()=>{const n=o.querySelector(".toast");n&&n.remove()},4e3)},qe=()=>{var t,o,s;const e=d();return he()?f`
+    <header class="app-header">
+      <div class="app-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+          <path d="M9 12h6M9 16h6"/>
+        </svg>
+        Issuez
+      </div>
+      <div class="header-actions">
+        <select id="theme-select" onchange="window._setTheme(this.value)">
+          <option value="dark" ${e.theme==="dark"?"selected":""}>Dark</option>
+          <option value="light" ${e.theme==="light"?"selected":""}>Light</option>
+          <option value="bubbles" ${e.theme==="bubbles"?"selected":""}>Bubbles</option>
+          <option value="neon" ${e.theme==="neon"?"selected":""}>Neon</option>
+          <option value="pink" ${e.theme==="pink"?"selected":""}>Pink</option>
+          <option value="rainbow" ${e.theme==="rainbow"?"selected":""}>Rainbow</option>
+          <option value="sunset-glow" ${e.theme==="sunset-glow"?"selected":""}>Sunset Glow</option>
+          <option value="sky-gradient" ${e.theme==="sky-gradient"?"selected":""}>Sky Gradient</option>
+          <option value="berry-cobalt" ${e.theme==="berry-cobalt"?"selected":""}>Berry Cobalt</option>
+          <option value="ghost" ${e.theme==="ghost"?"selected":""}>Ghost</option>
+          <option value="solar" ${e.theme==="solar"?"selected":""}>Solar</option>
+          <option value="eclipse" ${e.theme==="eclipse"?"selected":""}>Eclipse</option>
+          <option value="pop" ${e.theme==="pop"?"selected":""}>Pop</option>
+          <option value="gold-signal" ${e.theme==="gold-signal"?"selected":""}>Gold Signal</option>
+          <option value="moss" ${e.theme==="moss"?"selected":""}>Moss</option>
+          <option value="zen" ${e.theme==="zen"?"selected":""}>Zen</option>
+          <option value="dusty" ${e.theme==="dusty"?"selected":""}>Dusty</option>
+          <option value="violet" ${e.theme==="violet"?"selected":""}>Violet</option>
+        </select>
+        <div class="user-info">
+          <img class="user-avatar" src="${de((t=e.user)==null?void 0:t.avatar_url)}" alt="${m(((o=e.user)==null?void 0:o.login)||"")}">
+          <span>${m(((s=e.user)==null?void 0:s.login)||"")}</span>
+        </div>
+        <button class="small" onclick="window._logout()">Logout</button>
+      </div>
+    </header>
+  `:""}function Ve(){return f`
+    <div class="auth-screen">
+      <div class="auth-card fade-in">
+        <h1>Issuez</h1>
+        <p>Cross-repo GitHub issue tracker. No server, no storage — just you and GitHub.</p>
+        <div style="text-align:left; margin-bottom:1rem;">
+          <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:0.5rem;">
+            <strong>How to get a PAT:</strong>
+          </p>
+          <ol style="font-size:0.85rem; color:var(--text-secondary); padding-left:1.2rem; line-height:1.8;">
+            <li>Go to <a href="https://github.com/settings/tokens" target="_blank">github.com/settings/tokens</a></li>
+            <li>Click <strong>Generate new token (classic)</strong></li>
+            <li>Select scopes: <code style="background:var(--bg-tertiary); padding:0.1rem 0.3rem; border-radius:4px;">repo</code> and <code style="background:var(--bg-tertiary); padding:0.1rem 0.3rem; border-radius:4px;">read:org</code></li>
+            <li>Copy the token and paste it below</li>
+          </ol>
+        </div>
+        <form class="auth-methods" onsubmit="event.preventDefault(); window._patLogin()">
+          <label class="visually-hidden" for="pat-input">Personal Access Token</label>
+          <input type="password" id="pat-input" name="pat" placeholder="ghp_..." autocomplete="off" spellcheck="false" style="margin-bottom:0.5rem;">
+          <button class="primary" type="submit" style="width:100%;">Connect with PAT</button>
+        </form>
+        <p style="margin-top:1rem; font-size:0.8rem; color:var(--text-muted);">
+          Your token is kept in this tab's sessionStorage and is sent only to GitHub. It is never written to localStorage or cookies, and is discarded when the tab closes or you log out.
+        </p>
+      </div>
+    </div>
+  `}function Ye(){const e=d();return f`
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="view-tabs">
+          <button class="${e.view==="issues"?"active":""}" onclick="window._setView('issues')" title="Issues">&#128204; Issues</button>
+          <button class="${e.view==="logs"?"active":""}" onclick="window._setView('logs')" title="Logs">&#128196; Logs</button>
+        </div>
+        ${e.view==="issues"?f`
+        <div class="search-box">
+          <span class="search-icon">&#128269;</span>
+          <input type="text" id="search-input" aria-label="Search issues by title or body" placeholder="Search issues..." oninput="window._onSearch(this.value)">
+        </div>
+        <div class="filter-group">
+          <label for="filter-state">State</label>
+          <select id="filter-state" onchange="window._setFilter('state', this.value)">
+            <option value="all" ${e.filterState==="all"?"selected":""}>All</option>
+            <option value="open" ${e.filterState==="open"?"selected":""}>Open</option>
+            <option value="closed" ${e.filterState==="closed"?"selected":""}>Closed</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="filter-assignee">Assignee</label>
+          <select id="filter-assignee" onchange="window._setFilter('assignee', this.value)">
+            <option value="all" ${e.filterAssignee==="all"?"selected":""}>All</option>
+            <option value="me" ${e.filterAssignee==="me"?"selected":""}>Assigned to me</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="filter-archived" ${e.showArchivedRepos?"checked":""} onchange="window._toggleArchived(this.checked)">
+            <span>Show archived repos</span>
+          </label>
+        </div>
+        `:""}
+        ${e.view==="logs"?f`
+        <div class="filter-group">
+          <label for="log-service">Service</label>
+          <select id="log-service" onchange="window._setLogFilter('service', this.value)">
+            <option value="all" ${e.logs.filters.service==="all"?"selected":""}>All Services</option>
+            <option value="frontend" ${e.logs.filters.service==="frontend"?"selected":""}>Frontend (nginx)</option>
+            <option value="backend" ${e.logs.filters.service==="backend"?"selected":""}>Backend (worker)</option>
+            <option value="auto-issuez" ${e.logs.filters.service==="auto-issuez"?"selected":""}>Auto-Issuez</option>
+            <option value="bug-hunter-cron" ${e.logs.filters.service==="bug-hunter-cron"?"selected":""}>Bug Hunter Cron</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="log-level">Level</label>
+          <select id="log-level" onchange="window._setLogFilter('level', this.value)">
+            <option value="all" ${e.logs.filters.level==="all"?"selected":""}>All Levels</option>
+            <option value="error" ${e.logs.filters.level==="error"?"selected":""}>Error</option>
+            <option value="warn" ${e.logs.filters.level==="warn"?"selected":""}>Warning</option>
+            <option value="info" ${e.logs.filters.level==="info"?"selected":""}>Info</option>
+            <option value="debug" ${e.logs.filters.level==="debug"?"selected":""}>Debug</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="log-tail">Lines</label>
+          <select id="log-tail" onchange="window._setLogFilter('tail', parseInt(this.value))">
+            <option value="100" ${e.logs.filters.tail===100?"selected":""}>100</option>
+            <option value="500" ${e.logs.filters.tail===500?"selected":""}>500</option>
+            <option value="1000" ${e.logs.filters.tail===1000?"selected":""}>1000</option>
+            <option value="2000" ${e.logs.filters.tail===2000?"selected":""}>2000</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="log-since">Since</label>
+          <input type="datetime-local" id="log-since" value="${e.logs.filters.since||""}" onchange="window._setLogFilter('since', this.value)">
+        </div>
+        <div class="filter-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="log-auto-refresh" ${e.logs.autoRefresh?"checked":""} onchange="window._toggleAutoRefresh(this.checked)">
+            <span>Auto-refresh (5s)</span>
+          </label>
+        </div>
+        `:""}
+      </div>
+      <div class="toolbar-right">
+        ${e.view==="logs"?f`
+        <button class="${e.logs.loading?"loading":""}" onclick="window._fetchLogs()" title="Refresh Logs">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+          Refresh
+        </button>
+        `:""}
+        <button onclick="window._refresh()" title="Refresh">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
+          Refresh
+        </button>
+        <button onclick="window._openSettings()" title="Settings">&#9881; Settings</button>
+      </div>
+    </div>
+  `}function Je(){const e=d(),t=e.filteredIssues.filter(n=>n.state==="open").length,o=e.filteredIssues.filter(n=>n.state==="closed").length,s=e.filteredIssues.filter(n=>$(n)==="critical").length;return f`
+    <div class="stats-bar">
+      <div class="stat-card"><div class="stat-value">${e.filteredIssues.length}</div><div class="stat-label">Total</div></div>
+      <div class="stat-card"><div class="stat-value">${t}</div><div class="stat-label">Open</div></div>
+      <div class="stat-card"><div class="stat-value">${o}</div><div class="stat-label">Closed</div></div>
+      <div class="stat-card"><div class="stat-value">${s}</div><div class="stat-label">Critical</div></div>
+    </div>
+  `}function Ke(){const e=d();if(e.loading&&e.filteredIssues.length===0)return f`
+      <div class="issues-table-wrapper">
+        <table class="issues-table">
+          <thead><tr><th>Issue</th><th>Priority</th><th>Status</th><th>Labels</th><th>Updated</th><th>Actions</th></tr></thead>
+          <tbody>${Array(8).fill(0).map(()=>f`<tr>${Array(6).fill('<td><div class="skeleton" style="width:90%;"></div></td>').join("")}</tr>`).join("")}</tbody>
+        </table>
+      </div>
+    `;if(!e.loading&&e.filteredIssues.length===0)return f`
+      <div class="issues-table-wrapper empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <h3>No issues found</h3>
+        <p>Try adjusting your search or filters.</p>
+      </div>
+    `;const t=ue(e.filteredIssues,e.sortBy,e.sortDir),o={};for(const n of t)o[n.repo]||(o[n.repo]=[]),o[n.repo].push(n);const s=n=>e.sortBy!==n?'<span class="sort-arrow">&#8597;</span>':e.sortDir==="asc"?'<span class="sort-arrow">&#8593;</span>':'<span class="sort-arrow">&#8595;</span>';return f`
+    <div class="issues-table-wrapper">
+      <table class="issues-table">
+        <colgroup>
+          <col style="width:8%">
+          <col style="width:42%">
+          <col style="width:7%">
+          <col style="width:14%">
+          <col style="width:10%">
+          <col style="width:19%">
+        </colgroup>
+        <thead>
+          <tr>
+            <th role="button" tabindex="0" onclick="window._setSort('priority')" onkeydown="if(event.key==='Enter'||event.key===' ')window._setSort('priority')">Priority ${s("priority")}</th>
+            <th>Issue</th>
+            <th>Status</th>
+            <th>Labels</th>
+            <th role="button" tabindex="0" onclick="window._setSort('updated')" onkeydown="if(event.key==='Enter'||event.key===' ')window._setSort('updated')">Updated ${s("updated")}</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${Object.entries(o).map(([n,i])=>f`
+            <tr class="repo-group-header"><td colspan="6"><div class="repo-group-header-content">${m(n)} <span class="repo-group-header-count">(${i.length})</span></div></td></tr>
+            ${i.map(r=>f`
+              <tr>
+                <td>
+                   <span class="priority-badge priority-${Y(r)}" role="button" tabindex="0" data-repo="${m(r.repo_full)}" data-number="${Number(r.number)||0}" onclick="window._cyclePriorityFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')window._cyclePriorityFromEl(this)" title="Click to change priority">${m(D[$(r)]||"None")}</span>
+                </td>
+                <td class="issue-cell">
+                   <span class="issue-title" role="button" tabindex="0" data-repo="${m(r.repo_full)}" data-number="${Number(r.number)||0}" onclick="window._openIssueFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')window._openIssueFromEl(this)">${m(r.title)}</span>
+                   <a class="issue-gh-link" href="${ce(r.html_url)}" target="_blank" rel="noopener noreferrer" aria-label="Open issue on GitHub" onclick="event.stopPropagation()">GitHub</a>
+                   <span class="issue-number">#${Number(r.number)||0}</span>
+                </td>
+                <td>
+                   <span class="status-badge status-${J(r)}" role="button" tabindex="0" data-repo="${m(r.repo_full)}" data-number="${Number(r.number)||0}" onclick="window._cycleStatusFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')window._cycleStatusFromEl(this)" title="Click to change status">
+                     ${m(M[k(r)]||"To Do")}
+                   </span>
+                </td>
+                 <td>
+                   <div class="label-list">
+                     ${r.labels.filter(c=>!c.name.startsWith("priority:")&&!c.name.startsWith("status:")).slice(0,3).map(c=>f`<span class="label-chip" style="border-color:#${z(c.color)}40; color:#${z(c.color)};">${m(c.name)}</span>`).join("")}
+                     ${r.labels.filter(c=>!c.name.startsWith("priority:")&&!c.name.startsWith("status:")).length>3?f`<span class="label-chip">+${r.labels.filter(c=>!c.name.startsWith("priority:")&&!c.name.startsWith("status:")).length-3}</span>`:""}
+                   </div>
+                 </td>
+                <td style="white-space:nowrap; font-size:0.8rem; color:var(--text-secondary);">${le(r.updated_at)}</td>
+                <td>
+                  <div class="issue-actions">
+                    <button class="small" data-repo="${m(r.repo_full)}" data-number="${Number(r.number)||0}" onclick="window._openIssueFromEl(this)">View</button>
+                    <button class="small" data-repo="${m(r.repo_full)}" data-number="${Number(r.number)||0}" onclick="window._toggleIssueStateFromEl(this)">
+                      ${r.state==="open"?"Close":"Reopen"}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            `).join("")}
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+  `}function Qe(){const e=d();if(e.loading&&e.filteredIssues.length===0)return f`
+      <div class="issues-cards">
+        ${Array(4).fill(0).map(()=>f`
+          <div class="issue-card">
+            <div class="skeleton" style="width:70%; height:20px;"></div>
+            <div class="skeleton" style="width:40%; height:14px; margin-top:0.5rem;"></div>
+          </div>
+        `).join("")}
+      </div>
+    `;if(!e.loading&&e.filteredIssues.length===0)return"";const t=ue(e.filteredIssues,e.sortBy,e.sortDir);return f`
+    <div class="issues-cards">
+      ${t.map(o=>f`
+        <div class="issue-card" role="button" tabindex="0" data-repo="${m(o.repo_full)}" data-number="${Number(o.number)||0}" onclick="window._openIssueFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')window._openIssueFromEl(this)">
+          <div class="issue-card-header">
+            <div>
+              <div class="issue-card-title">${m(o.title)} <a href="${ce(o.html_url)}" target="_blank" rel="noopener noreferrer" aria-label="Open issue on GitHub" onclick="event.stopPropagation()" style="font-size:0.75rem; opacity:0.7;">GitHub</a></div>
+              <div class="issue-card-meta">
+                <span class="issue-card-repo">${m(o.repo)}</span>
+                <span>&#183;</span>
+                <span>#${Number(o.number)||0}</span>
+                <span>&#183;</span>
+                <span>${le(o.updated_at)}</span>
+              </div>
+            </div>
+            <span class="priority-badge priority-${Y(o)}" role="button" tabindex="0" data-repo="${m(o.repo_full)}" data-number="${Number(o.number)||0}" onclick="event.stopPropagation(); window._cyclePriorityFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation(); window._cyclePriorityFromEl(this)" title="Click to change priority">${m(D[$(o)]||"None")}</span>
+          </div>
+          <div class="issue-card-footer">
+            <span class="status-badge status-${J(o)}" role="button" tabindex="0" data-repo="${m(o.repo_full)}" data-number="${Number(o.number)||0}" onclick="event.stopPropagation(); window._cycleStatusFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation(); window._cycleStatusFromEl(this)">
+              ${m(M[k(o)]||"To Do")}
+            </span>
+            <div class="label-list">
+              ${o.labels.filter(s=>!s.name.startsWith("priority:")&&!s.name.startsWith("status:")).slice(0,4).map(s=>f`<span class="label-chip" style="border-color:#${z(s.color)}40; color:#${z(s.color)};">${m(s.name)}</span>`).join("")}
+            </div>
+            <button class="small" data-repo="${m(o.repo_full)}" data-number="${Number(o.number)||0}" onclick="event.stopPropagation(); window._toggleIssueStateFromEl(this)" style="margin-left:auto;">
+              ${o.state==="open"?"Close":"Reopen"}
+            </button>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+  `}function Ge(){const e=d();if(e.logs.loading&&e.logs.entries.length===0)return f`
+    <div class="logs-view">
+      <div class="loading-spinner" style="margin:2rem auto;"></div>
+      <p style="text-align:center; color:var(--text-secondary);">Loading logs...</p>
+    </div>
+  `;if(e.logs.error)return f`
+    <div class="logs-view error-state">
+      <span>&#9888;</span>
+      <div style="flex:1;">
+        <strong>Error loading logs</strong>
+        <div style="font-size:0.85rem; color:var(--text-secondary);">${m(e.logs.error)}</div>
+      </div>
+      <button onclick="window._fetchLogs()">Retry</button>
+    </div>
+  `;if(e.logs.entries.length===0)return f`
+    <div class="logs-view empty-state">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>
+      <h3>No logs found</h3>
+      <p>Try adjusting your filters or click Refresh.</p>
+    </div>
+  `;return f`
+    <div class="logs-view">
+      <div class="logs-header">
+        <span class="logs-count">${e.logs.entries.length} entries</span>
+        <span class="logs-last-fetch">${e.logs.lastFetch?`Last updated: ${le(e.logs.lastFetch)}`:""}</span>
+      </div>
+      <div class="logs-container" id="logs-container">
+        ${e.logs.entries.map(n=>f`
+          <div class="log-entry log-${n.container.replace("fixer-","")} ${n.message.toLowerCase().includes("error")?"log-error":n.message.toLowerCase().includes("warn")?"log-warn":n.message.toLowerCase().includes("info")?"log-info":""}" title="${m(n.container)}">
+            <span class="log-time">${Ee(n.timestamp)}</span>
+            <span class="log-service">${m(n.container.replace("fixer-",""))}</span>
+            <span class="log-message">${m(n.message)}</span>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `}function Xe(){const e=d();if(!e.selectedIssue)return"";const t=e.selectedIssue;return f`
+    <div class="modal-overlay" onclick="if(event.target===this)window._closeIssue()">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="issue-modal-title">
+        <div class="modal-header">
+          <div>
+            <h2 id="issue-modal-title">${m(t.title)}</h2>
+            <div class="issue-card-meta" style="margin-top:0.5rem;">
+              <span style="font-weight:500;">${m(t.repo_full)}</span>
+              <span>&#183;</span>
+              <span>#${Number(t.number)||0}</span>
+              <span>&#183;</span>
+            <span class="priority-badge priority-${Y(t)}" role="button" tabindex="0" data-repo="${m(t.repo_full)}" data-number="${Number(t.number)||0}" onclick="event.stopPropagation(); window._cyclePriorityFromEl(this)" onkeydown="if(event.key==='Enter'||event.key===' ')event.stopPropagation(); window._cyclePriorityFromEl(this)" title="Click to change priority">${m(D[$(t)]||"None")}</span>
+              <span>&#183;</span>
+              <span class="status-badge status-${J(t)}" role="button" tabindex="0" onclick="window._cycleStatusFromModal()" onkeydown="if(event.key==='Enter'||event.key===' ')window._cycleStatusFromModal()">${m(M[k(t)]||"To Do")}</span>
+            </div>
+          </div>
+          <button class="modal-close" onclick="window._closeIssue()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="modal-section">
+            <h3>Description</h3>
+            <div style="white-space:pre-wrap; line-height:1.6; font-size:0.9rem;">${m(t.body)||'<em style="color:var(--text-muted);">No description</em>'}</div>
+          </div>
+          <div class="modal-section">
+            <h3>Actions</h3>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+              <button onclick="window._toggleIssueStateFromModal()">${t.state==="open"?"Close Issue":"Reopen Issue"}</button>
+              <select id="modal-priority" onchange="window._setPriorityFromModal(this.value)" style="width:auto; min-width:120px;">
+                <option value="">Set Priority...</option>
+                <option value="critical" ${$(t)==="critical"?"selected":""}>Critical</option>
+                <option value="high" ${$(t)==="high"?"selected":""}>High</option>
+                <option value="medium" ${$(t)==="medium"?"selected":""}>Medium</option>
+                <option value="low" ${$(t)==="low"?"selected":""}>Low</option>
+              </select>
+              <select id="modal-status" onchange="window._setStatusFromModal(this.value)" style="width:auto; min-width:140px;">
+                <option value="">Set Status...</option>
+                <option value="todo" ${k(t)==="todo"?"selected":""}>To Do</option>
+                <option value="in-progress" ${k(t)==="in-progress"?"selected":""}>In Progress</option>
+                <option value="done" ${k(t)==="done"?"selected":""}>Done</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-section">
+            <h3>Comments (${t.comments_count||0})</h3>
+            <div id="comments-list">
+              <div class="loading-spinner"></div>
+            </div>
+            <div class="comment-form">
+              <label class="visually-hidden" for="comment-input">Add a comment</label>
+              <textarea id="comment-input" placeholder="Add a comment..."></textarea>
+              <button class="primary" onclick="window._submitComment()">Post</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `}function Ze(){const e=d();return f`
+    <div class="modal-overlay" onclick="if(event.target===this)window._closeSettings()">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" style="max-width:640px;">
+        <div class="modal-header">
+          <h2 id="settings-modal-title">Settings</h2>
+          <button class="modal-close" onclick="window._closeSettings()">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="settings-grid">
+            <div class="settings-card">
+              <h3>&#127912; Theme</h3>
+              <select id="settings-theme" onchange="window._setTheme(this.value)" style="margin-bottom:0.5rem;">
+                 <option value="dark" ${e.theme==="dark"?"selected":""}>Dark</option>
+                 <option value="light" ${e.theme==="light"?"selected":""}>Light</option>
+          <option value="bubbles" ${e.theme==="bubbles"?"selected":""}>Bubbles</option>
+                 <option value="neon" ${e.theme==="neon"?"selected":""}>Neon</option>
+                 <option value="pink" ${e.theme==="pink"?"selected":""}>Pink</option>
+                 <option value="rainbow" ${e.theme==="rainbow"?"selected":""}>Rainbow</option>
+                 <option value="sunset-glow" ${e.theme==="sunset-glow"?"selected":""}>Sunset Glow</option>
+                 <option value="sky-gradient" ${e.theme==="sky-gradient"?"selected":""}>Sky Gradient</option>
+                 <option value="berry-cobalt" ${e.theme==="berry-cobalt"?"selected":""}>Berry Cobalt</option>
+                 <option value="ghost" ${e.theme==="ghost"?"selected":""}>Ghost</option>
+                 <option value="solar" ${e.theme==="solar"?"selected":""}>Solar</option>
+                 <option value="eclipse" ${e.theme==="eclipse"?"selected":""}>Eclipse</option>
+                 <option value="pop" ${e.theme==="pop"?"selected":""}>Pop</option>
+                 <option value="gold-signal" ${e.theme==="gold-signal"?"selected":""}>Gold Signal</option>
+                 <option value="moss" ${e.theme==="moss"?"selected":""}>Moss</option>
+                 <option value="zen" ${e.theme==="zen"?"selected":""}>Zen</option>
+                 <option value="dusty" ${e.theme==="dusty"?"selected":""}>Dusty</option>
+                 <option value="violet" ${e.theme==="violet"?"selected":""}>Violet</option>
+               </select>
+            </div>
+            <div class="settings-card">
+              <h3>&#128190; Export Layout</h3>
+              <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:0.5rem;">Download your layout config as JSON.</p>
+              <button onclick="window._exportLayout()">Export Layout</button>
+            </div>
+            <div class="settings-card">
+              <h3>&#128194; Import Layout</h3>
+              <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:0.5rem;">Upload a previously exported layout file.</p>
+              <label class="visually-hidden" for="import-file">Layout JSON file</label>
+              <input type="file" id="import-file" accept=".json" onchange="window._importLayout(this)">
+            </div>
+            <div class="settings-card">
+              <h3>&#128275; Security</h3>
+              <p style="font-size:0.85rem; color:var(--text-secondary);">No data is stored on any server. Your token lives in this tab's sessionStorage and is discarded when the tab closes or you log out.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `}function et(){return f`
+    <div class="modal-overlay" onclick="if(event.target===this)window._closeWelcome()">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title" style="max-width:520px; text-align:center;">
+        <div class="modal-header" style="justify-content:center; border-bottom:none;">
+          <h2 id="welcome-modal-title" style="font-size:1.5rem;">Welcome to Issuez</h2>
+        </div>
+        <div class="modal-body">
+          <p style="color:var(--text-secondary); margin-bottom:1.5rem; font-size:0.95rem;">
+            Your cross-repo GitHub issue dashboard is ready.
+            Browse, search, and manage issues across all your repositories in one place.
+          </p>
+          <button class="primary" onclick="window._closeWelcome()" style="min-width:160px;">Get Started</button>
+        </div>
+      </div>
+    </div>
+  `}function tt(){const e=d();return e.error?f`
+    <div class="error-state" style="margin:1rem 0;">
+      <span>&#9888;</span>
+      <div style="flex:1;">
+        <strong>Error</strong>
+        <div style="font-size:0.85rem; color:var(--text-secondary);">${m(e.error)}</div>
+      </div>
+      <button onclick="window._dismissError()">Dismiss</button>
+    </div>
+  `:""}const O=new Map;function ot(e){S("#region-header",e)||(e.innerHTML=f`
+    <div id="region-header"></div>
+    <main class="app-main">
+      <div id="region-error"></div>
+      <div id="region-stats"></div>
+      <div id="region-toolbar"></div>
+      <div id="region-issues"></div>
+      <div id="region-cards"></div>
+      <div id="region-logs"></div>
+    </main>
+    <div id="region-modal"></div>
+    <div id="region-settings"></div>
+    <div id="region-welcome"></div>
+  `,O.clear())}function w(){const e=d(),t=S("#app");if(!t)return;const o=document.activeElement;if(!he()){t.innerHTML=Ve(),O.clear(),ie(null);return}ot(t);const s=[["region-header",qe],["region-error",tt],["region-stats",Je],["region-toolbar",Ye],["region-issues",e.view==="issues"?Ke:""],["region-cards",e.view==="issues"?Qe:""],["region-logs",e.view==="logs"?Ge:""],["region-modal",Xe],["region-settings",()=>e.showSettings?Ze():""],["region-welcome",()=>e.showWelcome?et():""]];for(const[n,i]of s){const r=i();if(O.get(n)===r)continue;O.set(n,r);const c=document.getElementById(n);c&&(c.innerHTML=r)}st(),ie(o),we(),gt()}function st(){const e=S("#search-input");e&&e.value!==d().searchQuery&&(e.value=d().searchQuery)}function P(){const e=d();let t=[...e.issues];if(e.searchQuery){const o=e.searchQuery.toLowerCase();t=t.filter(s=>s.title.toLowerCase().includes(o)||s.body.toLowerCase().includes(o))}if(e.filterState!=="all"&&(t=t.filter(o=>o.state===e.filterState)),e.filterAssignee==="me"&&(t=t.filter(o=>{var s;return(s=o.assignees)==null?void 0:s.some(n=>{var i;return n.login===((i=e.user)==null?void 0:i.login)})})),e.showArchivedRepos===!1){const o=new Set((e.repos||[]).filter(s=>s.archived).map(s=>s.full_name));o.size&&(t=t.filter(s=>!o.has(s.repo_full)))}p({filteredIssues:t})}async function Q(){p({loading:!0,error:null});const e=[],t=(o,s)=>(console.warn(`[issuez] Could not ${o}. That source is missing from this dashboard — check the token scopes (repo, read:org), then refresh.`,s),e.push(o),[]);try{const o=await De(),[s,n]=await Promise.all([Me(),Ne().catch(u=>t("list your organizations",u))]),i=await Promise.all(n.map(u=>Ue(u.login).catch(y=>t(`list repositories for ${u.login}`,y)))),r=[...s,...i.flat()],c=Array.from(new Map(r.map(u=>[u.full_name,u])).values());p({repos:c,user:o});const l=[];let b=!1;for(const u of c){if(Re()){b=!0;break}const[y,a]=await Promise.all([ee(u.owner.login,u.name,"open").catch(h=>t(`load open issues for ${u.full_name}`,h)),ee(u.owner.login,u.name,"closed").catch(h=>t(`load closed issues for ${u.full_name}`,h))]);l.push(...y,...a)}p({issues:l,filteredIssues:l,loading:!1});P();if(l.length===0)p({showWelcome:!0});e.length&&g(`Some sources unavailable: ${e.join(", ")}`,"warning")}catch(s){p({loading:!1,error:s.message})}}function Re(){return Date.now()>120000}function De(){const e=sessionStorage.getItem(V);if(!e)return Promise.reject(new Error("Not authenticated"));return fetch("https://api.github.com/user",{headers:{Authorization:`Bearer ${e}`,Accept:"application/vnd.github+json"}}).then(t=>{if(!t.ok)throw new Error("Invalid token");return t.json()})}async function Me(){const e=sessionStorage.getItem(V);const t=await fetch("https://api.github.com/user/repos?per_page=100&affiliation=owner,collaborator",{headers:{Authorization:`Bearer ${e}`}});return t.json().then(o=>o.filter(n=>!n.fork).map(n=>({full_name:n.full_name,owner:n.owner.login,name:n.name,archived:n.archived})))}async function Ne(){const e=sessionStorage.getItem(V);const t=await fetch("https://api.github.com/user/orgs",{headers:{Authorization:`Bearer ${e}`}});return t.json()}async function Ue(e){const t=sessionStorage.getItem(V);const o=await fetch(`https://api.github.com/orgs/${e}/repos?per_page=100`,{headers:{Authorization:`Bearer ${t}`}});return o.json().then(n=>n.filter(i=>!i.fork).map(i=>({full_name:i.full_name,owner:i.owner.login,name:i.name,archived:i.archived})))}async function ee(e,t,o){const n=sessionStorage.getItem(V);const i=await fetch(`https://api.github.com/repos/${e}/${t}/issues?state=${o}&per_page=100`,{headers:{Authorization:`Bearer ${n}`}});return i.json().then(s=>s.filter(r=>!r.pull_request).map(r=>({...r,repo:e,name:t,repo_full:`${e}/${t}`})))}async function te(e,t){const o=d().issues.find(s=>s.repo_full===e&&s.number===t);if(o)try{const s=o.state==="open"?"closed":"open";await He(e.split("/")[0],e.split("/")[1],t,{state:s}),g(`Issue ${s}`,"success");const n={...o,state:s};p({issues:d().issues.map(i=>i.repo_full===e&&i.number===t?n:i),filteredIssues:d().filteredIssues.map(i=>i.repo_full===e&&i.number===t?n:i),selectedIssue:n}),w(),setTimeout(()=>A(e,t),50)}catch(s){g(s.message,"error")}}async function oe(e,t){const o=["todo","in-progress","done"],s=d().issues.find(v=>v.repo_full===e&&v.number===t);if(!s)return;const n=k(s)||"todo",i=o[(o.indexOf(n)+1)%o.length],r=`status:${i}`,c=e.split("/")[0],l=e.split("/")[1],b=[];n!=="todo"&&b.push(B(c,l,t,`status:${n}`).catch(()=>{})),b.push(H(c,l,t,r));try{await Promise.all(b),g(`Status set to ${M[i]}`,"success");const v=s.labels.filter(y=>!y.name.startsWith("status:")).concat({name:r,color:"a2eeef"}),u={...s,labels:v};p({issues:d().issues.map(y=>y.repo_full===e&&y.number===t?u:y),filteredIssues:d().filteredIssues.map(y=>y.repo_full===e&&y.number===t?u:y),selectedIssue:u}),w(),setTimeout(()=>A(e,t),50)}catch(v){g(v.message,"error")}}async function se(e,t){const o=["critical","high","medium","low"],s=d().issues.find(u=>u.repo_full===e&&u.number===t);if(!s)return;const n=$(s),i=o.indexOf(n||""),r=i>=0?o[(i+1)%o.length]:"critical",c=`priority:${r}`,l=e.split("/")[0],b=e.split("/")[1],v=[];n&&v.push(B(l,b,t,`priority:${n}`).catch(()=>{})),v.push(H(l,b,t,c));try{await Promise.all(v),g(`Priority set to ${D[r]}`,"success");const u=s.labels.filter(a=>!a.name.startsWith("priority:")).concat({name:c,color:"f85149"}),h={...s,labels:u};p({issues:d().issues.map(a=>a.repo_full===e&&a.number===t?h:a),filteredIssues:d().filteredIssues.map(a=>a.repo_full===e&&a.number===t?h:a),selectedIssue:h}),w(),setTimeout(()=>A(e,t),50)}catch(a){g(a.message,"error")}}async function A(e,t){const o=sessionStorage.getItem(V);try{const n=await fetch(`https://api.github.com/repos/${e}/issues/${t}`,{headers:{Authorization:`Bearer ${o}`}});const i=await n.json();if(i.pull_request)return;const s=d().issues.find(r=>r.repo_full===e&&r.number===t);if(!s)return;const c={...s,...i,repo:e,name:t,repo_full:`${e}/${t}`};p({issues:d().issues.map(r=>r.repo_full===e&&r.number===t?c:r),filteredIssues:d().filteredIssues.map(r=>r.repo_full===e&&r.number===t?c:r),selectedIssue:d().selectedIssue?.repo_full===e&&d().selectedIssue?.number===t?c:d().selectedIssue})}catch(r){}}async function He(e,t,o,n){const i=sessionStorage.getItem(V);await fetch(`https://api.github.com/repos/${e}/${t}/issues/${o}`,{method:"PATCH",headers:{Authorization:`Bearer ${i}`,Accept:"application/vnd.github+json",},body:JSON.stringify(n)})}async function B(e,t,o,n){const i=sessionStorage.getItem(V);await fetch(`https://api.github.com/repos/${e}/${t}/issues/${o}/labels/${n}`,{method:"DELETE",headers:{Authorization:`Bearer ${i}`}})]}async function H(e,t,o,n){const i=sessionStorage.getItem(V);await fetch(`https://api.github.com/repos/${e}/${t}/issues/${o}/labels`,{method:"POST",headers:{Authorization:`Bearer ${i}`,Accept:"application/vnd.github+json"},body:JSON.stringify({labels:[n]})})}async function We(e,t){const o=sessionStorage.getItem(V);const n=await fetch(`https://api.github.com/repos/${e}/${t}/issues/${o}/comments`,{headers:{Authorization:`Bearer ${o}`}});return n.json()}async function Fe(e,t,o){const n=sessionStorage.getItem(V);await fetch(`https://api.github.com/repos/${e}/${t}/issues/${o}/comments`,{method:"POST",headers:{Authorization:`Bearer ${n}`,Accept:"application/vnd.github+json"},body:JSON.stringify({body:o})})}async function Ae(e,t){const o=sessionStorage.getItem(V);const n=await fetch(`https://api.github.com/repos/${e}/${t}/comments?per_page=100`,{headers:{Authorization:`Bearer ${o}`}});return n.json()}async function Le(e){try{const t=await Ae(e.repo_full.split("/")[0],e.repo_full.split("/")[1]);const n=S("#comments-list");if(!n)return;n.innerHTML=t.map(o=>f`
+      <div class="comment">
+        <div class="comment-header">
+          <img src="${de(o.user.avatar_url)}" style="width:20px; height:20px; border-radius:50%;" alt="${m(o.user.login)}">
+          <span class="comment-author">${m(o.user.login)}</span>
+          <span class="comment-date">${Ee(o.created_at)}</span>
+        </div>
+        <div class="comment-body">${m(o.body)}</div>
+      </div>
+    `).join("")}catch(o){S("#comments-list").innerHTML=`<div class="error-state">${m(o.message)}</div>`}}async function at(){var s;const e=S("#comment-input"),t=(s=e==null?void 0:e.value)==null?void 0:s.trim();if(!t||!d().selectedIssue)return;const o=d().selectedIssue;try{await Fe(o.repo_full.split("/")[0],o.repo_full.split("/")[1],o.number,t),e.value="",g("Comment posted","success"),A(o.repo_full,o.number)}catch(n){g(n.message,"error")}}function p(e){Object.assign(pe,e),w()}function d(){return pe}function ie(e){if(e&&e!==document.activeElement)try{e.focus()}catch{}}function gt(){const e=S("#log-auto-refresh");if(e)e.checked=d().logs.autoRefresh}async function Xe(){const e=d();try{p({logs:{...e.logs,loading:!0,error:null}});const t=new URL("http://localhost:7679/api/logs");t.searchParams.set("service",e.logs.filters.service);t.searchParams.set("level",e.logs.filters.level);t.searchParams.set("tail",e.logs.filters.tail);if(e.logs.filters.since)t.searchParams.set("since",e.logs.filters.since);if(e.logs.filters.until)t.searchParams.set("until",e.logs.filters.until);const o=await fetch(t);if(!o.ok)throw new Error(`HTTP ${o.status}`);const n=await o.json();p({logs:{...e.logs,entries:n.logs||[],loading:!1,lastFetch:new Date().toISOString()}})}catch(t){p({logs:{...e.logs,loading:!1,error:t.message}})}}function window._fetchLogs(){Xe()}function window._setView(e){p({view:e}),Xe()}function window._setLogFilter(e,t){const o=d();p({logs:{...o.logs,filters:{...o.logs.filters,[e]:t}}})}function window._toggleAutoRefresh(e){const t=d();p({logs:{...t.logs,autoRefresh:e}}),e?Ye():Ke()}function window._onSearch(e){p({searchQuery:e}),P()}function window._setFilter(e,t){p({[`filter${e.charAt(0).toUpperCase()+e.slice(1)}`]:t}),P()}function window._toggleArchived(e){p({showArchivedRepos:e}),P()}function window._setSort(e,t){const o=d();p({sortBy:e,sortDir:o.sortBy===e&&o.sortDir==="desc"?"asc":"desc"}),P()}function window._refresh(){Q()}function window._openSettings(){p({showSettings:!0})}function window._closeSettings(){p({showSettings:!1})}function window._closeWelcome(){p({showWelcome:!1})}function window._dismissError(){p({error:null})}function window._patLogin(){const e=S("#pat-input");if(!e||!e.value.trim())return g("Enter a token","error");sessionStorage.setItem(V,e.value.trim()),g("Connected","success"),Q()}function window._logout(){sessionStorage.removeItem(V),p({issues:[],filteredIssues:[],repos:[],user:null,selectedIssue:null}),w()}function window._openIssueFromEl(e){const t=e.dataset.repo,o=Number(e.dataset.number);if(!t||!o)return;const n=d().issues.find(s=>s.repo_full===t&&s.number===o);n&&(p({selectedIssue:n}),w())}function window._closeIssue(){p({selectedIssue:null})}function window._toggleIssueStateFromEl(e){te(e.dataset.repo,Number(e.dataset.number))}function window._toggleIssueStateFromModal(){const e=d().selectedIssue;e&&te(e.repo_full,e.number)}function window._cyclePriorityFromEl(e){se(e.dataset.repo,Number(e.dataset.number))}function window._cycleStatusFromEl(e){oe(e.dataset.repo,Number(e.dataset.number))}function window._setPriorityFromModal(e){const t=d().selectedIssue;t&&e&&se(t.repo_full,t.number)}function window._setStatusFromModal(e){const t=d().selectedIssue;t&&e&&oe(t.repo_full,t.number)}function window._cycleStatusFromModal(){const e=d().selectedIssue;e&&oe(e.repo_full,e.number)}function window._exportLayout(){const e=JSON.stringify(d().layout,null,2),t=new Blob([e],{type:"application/json"}),o=URL.createObjectURL(t),n=document.createElement("a");n.href=o,n.download="issuez-layout.json",n.click(),URL.revokeObjectURL(o)}function window._importLayout(e){const t=e.files[0];if(!t)return;const o=new FileReader();o.onload=n=>{try{const i=JSON.parse(n.target.result);p({layout:i}),g("Layout imported","success")}catch{i=>g("Invalid JSON","error")}},o.readAsText(t)}function window._setTheme(e){document.documentElement.setAttribute("data-theme",e),localStorage.setItem(R,e),p({theme:e})}ve();const Ye=window._fetchLogs;setInterval(()=>{const e=d();e.logs.autoRefresh&&e.view==="logs"&&!e.logs.loading&&Xe()},5000);Q();
+</script>
+  <style rel="stylesheet" crossorigin>:root{--bg-primary: #0d1117;--bg-secondary: #161b22;--bg-tertiary: #21262d;--bg-hover: #30363d;--border-color: #30363d;--text-primary: #c9d1d9;--text-secondary: #8b949e;--text-muted: #6e7681;--accent: #58a6ff;--accent-hover: #79c0ff;--success: #3fb950;--warning: #d29922;--danger: #f85149;--info: #58a6ff;--shadow: 0 4px 12px rgba(0, 0, 0, .4);--radius: 8px;--font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;--priority-critical: #f85149;--priority-high: #d29922;--priority-medium: #58a6ff;--priority-low: #3fb950;--priority-none: #6e7681;--status-todo: #6e7681;--status-in-progress: #d29922;--status-done: #3fb950;--glass-bg: rgba(22, 27, 34, .85);--glass-border: rgba(48, 54, 61, .5)}[data-theme=light]{--bg-primary: #ffffff;--bg-secondary: #f6f8fa;--bg-tertiary: #eaeef2;--bg-hover: #e1e4e8;--border-color: #d0d7de;--text-primary: #1f2328;--text-secondary: #656d76;--text-muted: #8c959f;--accent: #0969da;--accent-hover: #0550ae;--success: #1a7f37;--warning: #9a6700;--danger: #cf222e;--info: #0969da;--shadow: 0 4px 12px rgba(0, 0, 0, .1);--glass-bg: rgba(255, 255, 255, .9);--glass-border: rgba(208, 215, 222, .5)}[data-theme=light] .select-dropdown{background:#ffffffb3}[data-theme=bubbles]{--bg-primary: #0a0e27;--bg-secondary: #121836;--bg-tertiary: #1a2345;--bg-hover: #243055;--border-color: #2a3570;--text-primary: #e0f0ff;--text-secondary: #a0c0e0;--text-muted: #6080a0;--accent: #00d4ff;--accent-hover: #33ddff;--success: #4ade80;--warning: #fbbf24;--danger: #fb7185;--info: #60a5fa;--shadow: 0 4px 12px rgba(0, 0, 0, .4);--glass-bg: rgba(18, 24, 54, .9);--glass-border: rgba(42, 53, 112, .5);--priority-critical: #fb7185;--priority-high: #fbbf24;--priority-medium: #60a5fa;--priority-low: #4ade80}[data-theme=bubbles] body{background-color:#0a0e27;background-image:radial-gradient(circle at 15% 25%,rgba(120,180,255,.25) 0%,transparent 45%),radial-gradient(circle at 75% 65%,rgba(255,150,200,.2) 0%,transparent 45%)}[data-theme=neon]{--bg-primary: #0d0d0d;--bg-secondary: #1a1a1a;--bg-tertiary: #262626;--bg-hover: #333333;--border-color: #00ffff;--text-primary: #00ffff;--text-secondary: #00cccc;--text-muted: #008888;--accent: #ff00ff;--accent-hover: #ff33ff;--success: #00ff00;--warning: #ffff00;--danger: #ff0000;--info: #00ffff;--shadow: 0 0 20px rgba(0, 255, 255, .3);--glass-bg: rgba(26, 26, 26, .9);--glass-border: rgba(0, 255, 255, .3)}[data-theme=neon] body{background-color:#0d0d0d;background-image:radial-gradient(circle at 20% 30%,rgba(0,255,255,.15) 0%,transparent 50%),radial-gradient(circle at 80% 70%,rgba(255,0,255,.15) 0%,transparent 50%)}[data-theme=pink]{--bg-primary: #1a0a1a;--bg-secondary: #2d1a2d;--bg-tertiary: #3d263d;--bg-hover: #4d334d;--border-color: #ff66cc;--text-primary: #ffcccc;--text-secondary: #cc99aa;--text-muted: #996688;--accent: #ff3399;--accent-hover: #ff66aa;--success: #66ff99;--warning: #ffcc33;--danger: #ff3366;--info: #66ccff;--shadow: 0 4px 12px rgba(255, 51, 153, .3);--glass-bg: rgba(45, 26, 45, .9);--glass-border: rgba(255, 102, 204, .3)}[data-theme=pink] body{background-color:#1a0a1a;background-image:radial-gradient(circle at 25% 25%,rgba(255,51,153,.2) 0%,transparent 40%),radial-gradient(circle at 75% 75%,rgba(102,204,255,.15) 0%,transparent 40%)}[data-theme=rainbow]{--bg-primary: #0a0a1a;--bg-secondary: #1a1a2e;--bg-tertiary: #2a2a3e;--bg-hover: #3a3a4e;--border-color: #ff6b6b;--text-primary: #ffffff;--text-secondary: #cccccc;--text-muted: #888888;--accent: #ff6b6b;--accent-hover: #ff8787;--success: #4ecdc4;--warning: #ffe66d;--danger: #ff6b6b;--info: #95e1d3;--shadow: 0 4px 12px rgba(0, 0, 0, .4);--glass-bg: rgba(26, 26, 46, .9);--glass-border: rgba(255, 107, 107, .3)}[data-theme=rainbow] body{background:linear-gradient(135deg,#667eea 0%,#764ba2 25%,#f093fb 50%,#f5576c 75%,#4facfe 100%)}[data-theme=sunset-glow]{--bg-primary: #1a0d0a;--bg-secondary: #2d1a12;--bg-tertiary: #3d261a;--bg-hover: #4d3322;--border-color: #ff8844;--text-primary: #ffddcc;--text-secondary: #ccaa88;--text-muted: #997755;--accent: #ff6600;--accent-hover: #ff8833;--success: #66cc66;--warning: #ffcc00;--danger: #ff3333;--info: #66aaff;--shadow: 0 4px 12px rgba(255, 102, 0, .3);--glass-bg: rgba(45, 26, 18, .9);--glass-border: rgba(255, 136, 68, .3)}[data-theme=sunset-glow] body{background:linear-gradient(180deg,#2d1a12 0%,#3d261a 50%,#1a0d0a 100%)}[data-theme=sky-gradient]{--bg-primary: #0a1a2e;--bg-secondary: #122d3d;--bg-tertiary: #1a3d4d;--bg-hover: #224d5d;--border-color: #00aaff;--text-primary: #ccffff;--text-secondary: #88ccdd;--text-muted: #558899;--accent: #0088ff;--accent-hover: #33aaff;--success: #00cc88;--warning: #ffaa00;--danger: #ff4466;--info: #00aaff;--shadow: 0 4px 12px rgba(0, 170, 255, .3);--glass-bg: rgba(18, 45, 61, .9);--glass-border: rgba(0, 170, 255, .3)}[data-theme=sky-gradient] body{background:linear-gradient(180deg,#0a1a2e 0%,#123d4d 50%,#1a5d6d 100%)}[data-theme=berry-cobalt]{--bg-primary: #0a0a1a;--bg-secondary: #1a1a2e;--bg-tertiary: #2a2a3e;--bg-hover: #3a3a4e;--border-color: #8844ff;--text-primary: #ddccff;--text-secondary: #aa88cc;--text-muted: #775599;--accent: #aa44ff;--accent-hover: #bb66ff;--success: #44ff88;--warning: #ffcc44;--danger: #ff4488;--info: #44aaff;--shadow: 0 4px 12px rgba(136, 68, 255, .3);--glass-bg: rgba(26, 26, 46, .9);--glass-border: rgba(136, 68, 255, .3)}[data-theme=berry-cobalt] body{background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%)}[data-theme=ghost]{--bg-primary: #1a1a1a;--bg-secondary: #262626;--bg-tertiary: #333333;--bg-hover: #404040;--border-color: #555555;--text-primary: #dddddd;--text-secondary: #aaaaaa;--text-muted: #777777;--accent: #888888;--accent-hover: #aaaaaa;--success: #66aa66;--warning: #ccaa66;--danger: #aa6666;--info: #6688aa;--shadow: 0 4px 12px rgba(0, 0, 0, .4);--glass-bg: rgba(38, 38, 38, .9);--glass-border: rgba(85, 85, 85, .5)}[data-theme=ghost] body{background:#1a1a1a}[data-theme=solar]{--bg-primary: #1a1a0a;--bg-secondary: #2d2d1a;--bg-tertiary: #3d3d26;--bg-hover: #4d4d33;--border-color: #ccaa00;--text-primary: #ffffcc;--text-secondary: #cccc88;--text-muted: #999955;--accent: #aaaa00;--accent-hover: #cccc33;--success: #66cc66;--warning: #ffcc00;--danger: #cc4444;--info: #66aaff;--shadow: 0 4px 12px rgba(170, 170, 0, .3);--glass-bg: rgba(45, 45, 26, .9);--glass-border: rgba(204, 170, 0, .3)}[data-theme=solar] body{background:linear-gradient(180deg,#2d2d1a 0%,#3d3d26 50%,#1a1a0a 100%)}[data-theme=eclipse]{--bg-primary: #0a0a0a;--bg-secondary: #121212;--bg-tertiary: #1a1a1a;--bg-hover: #222222;--border-color: #333333;--text-primary: #aaaaaa;--text-secondary: #777777;--text-muted: #444444;--accent: #ffffff;--accent-hover: #cccccc;--success: #44aa44;--warning: #aa8844;--danger: #aa4444;--info: #4488aa;--shadow: 0 0 30px rgba(0, 0, 0, .8);--glass-bg: rgba(18, 18, 18, .95);--glass-border: rgba(51, 51, 51, .5)}[data-theme=eclipse] body{background:#0a0a0a;background-image:radial-gradient(ellipse at center,rgba(255,255,255,.05) 0%,transparent 70%)}[data-theme=pop]{--bg-primary: #0a0a1a;--bg-secondary: #1a1a2e;--bg-tertiary: #2a2a3e;--bg-hover: #3a3a4e;--border-color: #ff3366;--text-primary: #ffffff;--text-secondary: #cccccc;--text-muted: #888888;--accent: #ff3366;--accent-hover: #ff6688;--success: #00ffaa;--warning: #ffcc00;--danger: #ff3366;--info: #33aaff;--shadow: 0 4px 12px rgba(255, 51, 102, .3);--glass-bg: rgba(26, 26, 46, .9);--glass-border: rgba(255, 51, 102, .3)}[data-theme=pop] body{background:linear-gradient(135deg,#ff3366 0%,#33aaff 50%,#00ffaa 100%)}[data-theme=gold-signal]{--bg-primary: #1a120a;--bg-secondary: #2d261a;--bg-tertiary: #3d3626;--bg-hover: #4d4633;--border-color: #ffaa00;--text-primary: #fffccc;--text-secondary: #ccaa88;--text-muted: #998855;--accent: #ffaa00;--accent-hover: #ffbb33;--success: #66cc66;--warning: #ffcc00;--danger: #cc4444;--info: #66aaff;--shadow: 0 4px 12px rgba(255, 170, 0, .3);--glass-bg: rgba(45, 38, 26, .9);--glass-border: rgba(255, 170, 0, .3)}[data-theme=gold-signal] body{background:linear-gradient(180deg,#2d261a 0%,#3d3626 50%,#1a120a 100%)}[data-theme=moss]{--bg-primary: #0a1a0a;--bg-secondary: #122d12;--bg-tertiary: #1a3d1a;--bg-hover: #224d22;--border-color: #44aa44;--text-primary: #ccffcc;--text-secondary: #88cc88;--text-muted: #559955;--accent: #66cc66;--accent-hover: #88dd88;--success: #88ff88;--warning: #ccaa44;--danger: #cc4444;--info: #44aaff;--shadow: 0 4px 12px rgba(68, 170, 68, .3);--glass-bg: rgba(18, 45, 18, .9);--glass-border: rgba(68, 170, 68, .3)}[data-theme=moss] body{background:linear-gradient(180deg,#122d12 0%,#1a3d1a 50%,#0a1a0a 100%)}[data-theme=zen]{--bg-primary: #0a1a1a;--bg-secondary: #122d2d;--bg-tertiary: #1a3d3d;--bg-hover: #224d4d;--border-color: #44aaaa;--text-primary: #ccffff;--text-secondary: #88cccc;--text-muted: #559999;--accent: #66cccc;--accent-hover: #88dddd;--success: #88cc88;--warning: #ccaa66;--danger: #cc6666;--info: #66aacc;--shadow: 0 4px 12px rgba(68, 170, 170, .3);--glass-bg: rgba(18, 45, 45, .9);--glass-border: rgba(68, 170, 170, .3)}[data-theme=zen] body{background:linear-gradient(180deg,#122d2d 0%,#1a3d3d 50%,#0a1a1a 100%)}[data-theme=dusty]{--bg-primary: #1a121a;--bg-secondary: #2d262d;--bg-tertiary: #3d363d;--bg-hover: #4d464d;--border-color: #886688;--text-primary: #ddccdd;--text-secondary: #aa88aa;--text-muted: #775577;--accent: #aa66aa;--accent-hover: #cc88cc;--success: #88cc88;--warning: #ccaa66;--danger: #cc6666;--info: #88aacc;--shadow: 0 4px 12px rgba(136, 102, 136, .3);--glass-bg: rgba(45, 38, 45, .9);--glass-border: rgba(136, 102, 136, .3)}[data-theme=dusty] body{background:linear-gradient(180deg,#2d262d 0%,#3d363d 50%,#1a121a 100%)}[data-theme=violet]{--bg-primary: #0a0a1a;--bg-secondary: #1a1a2e;--bg-tertiary: #2a2a3e;--bg-hover: #3a3a4e;--border-color: #aa44ff;--text-primary: #eeccff;--text-secondary: #bb88dd;--text-muted: #8855aa;--accent: #aa44ff;--accent-hover: #bb66ff;--success: #44ffaa;--warning: #ffcc44;--danger: #ff4488;--info: #66aaff;--shadow: 0 4px 12px rgba(170, 68, 255, .3);--glass-bg: rgba(26, 26, 46, .9);--glass-border: rgba(170, 68, 255, .3)}[data-theme=violet] body{background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f0f23 100%)}*{box-sizing:border-box;margin:0;padding:0}html{font-size:14px}body{font-family:var(--font);background:var(--bg-primary);color:var(--text-primary);line-height:1.5;min-height:100vh}#app{display:flex;flex-direction:column;min-height:100vh}.app-header{display:flex;align-items:center;justify-content:space-between;padding:0.75rem 1.5rem;background:var(--bg-secondary);border-bottom:1px solid var(--border-color);position:sticky;top:0;z-index:100}.app-title{display:flex;align-items:center;gap:0.5rem;font-weight:600;font-size:1.1rem;color:var(--text-primary)}.header-actions{display:flex;align-items:center;gap:1rem}#theme-select{background:var(--bg-tertiary);border:1px solid var(--border-color);color:var(--text-primary);padding:0.4rem 0.75rem;border-radius:var(--radius);font-size:0.85rem;cursor:pointer}.user-info{display:flex;align-items:center;gap:0.5rem}.user-avatar{width:28px;height:28px;border-radius:50%}.auth-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:1rem}.auth-card{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius);padding:2rem;max-width:400px;width:100%;box-shadow:var(--shadow)}.auth-card h1{margin-bottom:0.5rem}.auth-card p{color:var(--text-secondary);margin-bottom:1.5rem}.auth-methods{display:flex;flex-direction:column;gap:0.5rem}button{font-family:inherit;font-size:0.875rem;padding:0.5rem 1rem;border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-primary);border-radius:var(--radius);cursor:pointer;transition:background 0.15s, border-color 0.15s}button:hover:not(:disabled){background:var(--bg-hover)}button:disabled{opacity:0.5;cursor:not-allowed}button.primary{background:var(--accent);border-color:var(--accent);color:white}button.primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}button.small{padding:0.35rem 0.75rem;font-size:0.8rem}button.loading{position:relative;color:transparent}button.loading::after{content:"";position:absolute;width:16px;height:16px;top:50%;left:50%;margin:-8px 0 0 -8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin 0.7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;padding:0.75rem 1.5rem;background:var(--bg-secondary);border-bottom:1px solid var(--border-color)}.view-tabs{display:flex;gap:0.25rem;margin-right:1rem;padding-right:1rem;border-right:1px solid var(--border-color)}.view-tabs button{padding:0.4rem 0.75rem;font-size:0.85rem;background:transparent;border-color:transparent;color:var(--text-secondary);border-radius:var(--radius)}.view-tabs button:hover{background:var(--bg-hover);color:var(--text-primary)}.view-tabs button.active{background:var(--accent);color:white;border-color:var(--accent)}.toolbar-left{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;flex:1}.toolbar-right{display:flex;align-items:center;gap:0.5rem}.search-box{position:relative}.search-icon{position:absolute;left:0.75rem;top:50%;transform:translateY(-50%);color:var(--text-muted)}#search-input{padding:0.5rem 0.75rem 0.5rem 2.5rem;border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-primary);border-radius:var(--radius);width:280px;font-size:0.875rem}.filter-group{display:flex;align-items:center;gap:0.5rem}.filter-group label{font-size:0.8rem;color:var(--text-secondary);white-space:nowrap}.filter-group select,.filter-group input{padding:0.4rem 0.75rem;border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-primary);border-radius:var(--radius);font-size:0.85rem}.checkbox-label{display:flex;align-items:center;gap:0.35rem;font-size:0.85rem;color:var(--text-secondary);cursor:pointer}.stats-bar{display:flex;gap:1rem;padding:1rem 1.5rem;flex-wrap:wrap}.stat-card{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius);padding:0.75rem 1rem;min-width:100px;flex:1}.stat-value{font-size:1.5rem;font-weight:600;color:var(--accent)}.stat-label{font-size:0.75rem;color:var(--text-secondary);margin-top:0.25rem}.app-main{flex:1;padding:1.5rem;overflow:auto}.issues-table-wrapper{overflow-x:auto}.issues-table{width:100%;border-collapse:collapse;font-size:0.875rem}.issues-table th,.issues-table td{padding:0.75rem;text-align:left;border-bottom:1px solid var(--border-color);vertical-align:top}.issues-table th{background:var(--bg-tertiary);font-weight:600;color:var(--text-secondary);font-size:0.75rem;text-transform:uppercase;letter-spacing:0.05em;position:sticky;top:0;z-index:10}.issues-table tr:hover{background:var(--bg-hover)}.repo-group-header{background:var(--bg-tertiary)}.repo-group-header-content{font-weight:600;padding:0.5rem 0}.repo-group-header-count{color:var(--text-secondary);font-weight:400}.issue-cell{display:flex;flex-direction:column;gap:0.25rem}.issue-title{cursor:pointer;font-weight:500}.issue-title:hover{color:var(--accent)}.issue-gh-link{font-size:0.75rem;color:var(--text-muted);text-decoration:none}.issue-gh-link:hover{color:var(--accent)}.issue-number{font-size:0.75rem;color:var(--text-muted)}.priority-badge{display:inline-block;padding:0.2rem 0.5rem;border-radius:999px;font-size:0.7rem;font-weight:600;text-transform:capitalize;cursor:pointer}.priority-critical{background:var(--priority-critical);color:white}.priority-high{background:var(--priority-high);color:white}.priority-medium{background:var(--priority-medium);color:white}.priority-low{background:var(--priority-low);color:white}.priority-none{background:var(--priority-none);color:white}.status-badge{display:inline-block;padding:0.2rem 0.5rem;border-radius:999px;font-size:0.7rem;font-weight:600;text-transform:capitalize;cursor:pointer}.status-todo{background:var(--status-todo);color:white}.status-in-progress{background:var(--status-in-progress);color:white}.status-done{background:var(--status-done);color:white}.label-list{display:flex;flex-wrap:wrap;gap:0.25rem}.label-chip{padding:0.15rem 0.5rem;border:1px solid;border-radius:999px;font-size:0.7rem}.issue-actions{display:flex;gap:0.35rem}.issues-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:1rem}.issue-card{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius);padding:1rem;display:flex;flex-direction:column;transition:transform 0.15s, box-shadow 0.15s;cursor:pointer}.issue-card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}.issue-card-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:0.75rem}.issue-card-title{font-weight:500;margin-bottom:0.25rem}.issue-card-meta{display:flex;align-items:center;gap:0.35rem;font-size:0.75rem;color:var(--text-secondary)}.issue-card-repo{font-weight:500}.issue-card-footer{display:flex;align-items:center;gap:0.5rem;margin-top:auto}.empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3rem;text-align:center;color:var(--text-muted)}.empty-state svg{width:64px;height:64px;margin-bottom:1rem;opacity:0.5}.empty-state h3{margin-bottom:0.5rem}.skeleton{background:linear-gradient(90deg,var(--bg-tertiary) 25%,var(--bg-hover) 50%,var(--bg-tertiary) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:4px}@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}.loading-spinner{width:32px;height:32px;border:3px solid var(--border-color);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;margin:0 auto}.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:1000;animation:fadeIn 0.15s ease}@keyframes fadeIn{from{opacity:0}to{opacity:1}}.modal{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius);max-width:720px;width:100%;max-height:85vh;overflow:hidden;display:flex;flex-direction:column;animation:slideUp 0.2s ease}@keyframes slideUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}.modal-header{display:flex;align-items:flex-start;justify-content:space-between;padding:1rem 1.5rem;border-bottom:1px solid var(--border-color)}.modal-header h2{font-size:1.1rem}.modal-close{background:transparent;border:none;color:var(--text-muted);font-size:1.5rem;cursor:pointer;line-height:1;padding:0}.modal-close:hover{color:var(--text-primary)}.modal-body{padding:1.5rem;overflow:auto}.modal-section{margin-bottom:1.5rem}.modal-section h3{font-size:0.85rem;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-secondary);margin-bottom:0.75rem}.comment{padding:1rem;background:var(--bg-tertiary);border-radius:var(--radius);margin-bottom:0.5rem}.comment-header{display:flex;align-items:center;gap:0.5rem;margin-bottom:0.5rem;font-size:0.8rem}.comment-author{font-weight:500}.comment-date{color:var(--text-muted);font-size:0.75rem}.comment-body{white-space:pre-wrap;line-height:1.6;font-size:0.875rem}.comment-form{display:flex;flex-direction:column;gap:0.5rem;margin-top:1rem}#comment-input{min-height:80px;padding:0.75rem;border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-primary);border-radius:var(--radius);font-family:inherit;font-size:0.875rem;resize:vertical}.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem}.settings-card{background:var(--bg-tertiary);border:1px solid var(--border-color);border-radius:var(--radius);padding:1rem}.settings-card h3{margin-bottom:0.75rem;font-size:0.9rem}.error-state{display:flex;align-items:center;gap:0.75rem;padding:1rem;background:var(--bg-tertiary);border:1px solid var(--danger);border-radius:var(--radius);color:var(--danger)}.error-state strong{display:block;margin-bottom:0.25rem}.toast{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0.75rem 1rem;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius);box-shadow:var(--shadow);animation:slideIn 0.2s ease}@keyframes slideIn{from{opacity:0;transform:translateX(100%)}to{opacity:1;transform:translateX(0)}}.toast-success{border-color:var(--success)}.toast-error{border-color:var(--danger)}.toast-warning{border-color:var(--warning)}.toast-close{background:transparent;border:none;color:var(--text-muted);font-size:1.25rem;cursor:pointer;line-height:1}.toast-close:hover{color:var(--text-primary)}#toast-container{position:fixed;bottom:1.5rem;right:1.5rem;z-index:2000;display:flex;flex-direction:column;gap:0.5rem}.fade-in{animation:fadeIn 0.3s ease}.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Logs View Styles */
+.logs-view{display:flex;flex-direction:column;height:100%;min-height:500px}.logs-header{display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0;margin-bottom:0.5rem;font-size:0.8rem;color:var(--text-secondary)}.logs-count{font-weight:500}.logs-container{flex:1;overflow:auto;background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:var(--radius);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.75rem;line-height:1.5}.log-entry{display:flex;gap:0.75rem;padding:0.4rem 0.75rem;border-bottom:1px solid var(--border-color);white-space:pre-wrap;word-break:break-word}.log-entry:last-child{border-bottom:none}.log-entry:hover{background:var(--bg-hover)}.log-time{color:var(--text-muted);white-space:nowrap;min-width:120px}.log-service{color:var(--accent);font-weight:500;text-transform:capitalize;min-width:100px}.log-message{flex:1;color:var(--text-primary)}.log-entry.log-error .log-message{color:var(--danger)}.log-entry.log-warn .log-message{color:var(--warning)}.log-entry.log-info .log-message{color:var(--info)}.log-frontend{border-left:3px solid #58a6ff}.log-backend{border-left:3px solid #3fb950}.log-auto-issuez{border-left:3px solid #d29922}.log-bug-hunter-cron{border-left:3px solid #f85149}
+  </style>
 </head>
 <body>
-<header>
-<h1>🔧 Auto-Fixer Dashboard</h1>
-<div class="toolbar">
-<button class="refresh-btn" onclick="load()">🔄 Refresh</button>
-<span class="last-updated" id="lastUpdated">Never</span>
-</div>
-</header>
-
-<div class="stats" id="stats">
-<div class="stat"><h3>Total Issues</h3><div class="value" id="statTotal">0</div></div>
-<div class="stat critical"><h3>Critical</h3><div class="value" id="statCritical">0</div></div>
-<div class="stat warning"><h3>High</h3><div class="value" id="statHigh">0</div></div>
-<div class="stat"><h3>Medium</h3><div class="value" id="statMedium">0</div></div>
-<div class="stat success"><h3>Low</h3><div class="value" id="statLow">0</div></div>
-<div class="stat info"><h3>Fixed</h3><div class="value" id="statFixed">0</div></div>
-<div class="stat"><h3>Auto-Fixable</h3><div class="value" id="statFixable">0</div></div>
-<div class="stat"><h3>Repos</h3><div class="value" id="statRepos">0</div></div>
-</div>
-
-<div class="filter-bar">
-<select id="repoFilter"><option value="">All Repositories</option></select>
-<select id="statusFilter"><option value="">All Statuses</option><option value="open">Open</option><option value="in_progress">In Progress</option><option value="done">Done</option><option value="failed">Failed</option><option value="fixed">Fixed</option></select>
-<select id="severityFilter"><option value="">All Severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
-<select id="toolFilter"><option value="">All Tools</option></select>
-<input type="text" id="searchInput" placeholder="Search... (file, rule, message)">
-</div>
-
-<div class="tabs" id="tabs">
-<button class="tab active" data-tab="issues">Issues</button>
-<button class="tab" data-tab="fixes">Fix History</button>
-<button class="tab" data-tab="repos">Repositories</button>
-</div>
-
-<div class="tab-panel active" id="panel-issues">
-<div class="grid" id="issuesGrid"></div>
-<div class="empty" id="issuesEmpty" style="display:none;">No issues found</div>
-</div>
-
-<div class="tab-panel" id="panel-fixes">
-<div class="grid" id="fixesGrid"></div>
-<div class="empty" id="fixesEmpty" style="display:none;">No fix history</div>
-</div>
-
-<div class="tab-panel" id="panel-repos">
-<div class="grid" id="reposGrid"></div>
-</div>
-
-<script>
-const STATE_BADGE = {
-  open: 'badge-open', in_progress: 'badge-in_progress', done: 'badge-done', 
-  failed: 'badge-failed', fixed: 'badge-done'
-};
-const STATE_LABEL = { open: 'Open', in_progress: 'Working', done: 'Done', failed: 'Failed', fixed: 'Fixed' };
-const SEV_BADGE = { critical: 'badge-severity-critical', high: 'badge-severity-high', medium: 'badge-severity-medium', low: 'badge-severity-low' };
-
-let allIssues = [];
-let allFixes = [];
-let allRepos = {};
-
-async function load() {
-  try {
-    const resp = await fetch('/data/.bug_hunt_state.json');
-    if (!resp.ok) throw new Error('Failed to load state');
-    const state = await resp.json();
-    processState(state);
-    document.getElementById('lastUpdated').textContent = 'Last updated: ' + new Date().toLocaleTimeString();
-  } catch (e) {
-    console.error(e);
-    document.getElementById('issuesGrid').innerHTML = '<div class="empty">Failed to load issues</div>';
-  }
-}
-
-function processState(state) {
-  allIssues = [];
-  allRepos = {};
-  allFixes = [];
-  
-  for (const [repoName, repoState] of Object.entries(state.repos || {})) {
-    allRepos[repoName] = {
-      name: repoName,
-      issues: [],
-      lastScan: repoState.last_scan,
-      lastCommit: repoState.last_commit_sha,
-    };
-    
-    for (const [fp, issue] of Object.entries(repoState.known_issues || {})) {
-      const file_path = "", line_number = 0, rule_id = "";
-      const parts = (issue.source_location_key || "").split(":");
-      if (parts.length >= 3) {
-        file_path = parts[0];
-        line_number = parseInt(parts[1]) || 0;
-        rule_id = parts.slice(2).join(":");
-      }
-      
-      const labels = issue.labels || [];
-      const tool = labels.find(l => !['bug','automated','critical','high','medium','low','fixed','security','performance','style','documentation','duplicate'].includes(l)) || 'unknown';
-      const severity = labels.find(l => ['critical','high','medium','low','fixed'].includes(l)) || 'medium';
-      const isFixed = labels.includes('fixed') || issue.state === 'fixed' || issue.state === 'closed';
-      
-      const message = extractMessage(issue.body || '');
-      const fixable = isAutoFixable(tool, rule_id);
-      
-      const issueData = {
-        ...issue,
-        repository: repoName,
-        fingerprint: fp,
-        file_path,
-        line_number,
-        rule_id,
-        tool,
-        message,
-        severity,
-        fixable,
-        state: isFixed ? 'fixed' : issue.state,
-        fix_history: issue.fix_history || []
-      };
-      
-      allIssues.push(issueData);
-      allRepos[repoName].issues.push(issueData);
-      
-      for (const fix of issueData.fix_history) {
-        allFixes.push({...fix, repository: repoName, issue_fingerprint: fp, issue_title: issue.title});
-      }
-    }
-  }
-  
-  populateFilters();
-  renderStats();
-  renderIssues();
-  renderFixes();
-  renderRepos();
-}
-
-function extractMessage(body) {
-  const match = body.match(/\*\*Message:\*\*\s*(.+?)(?:\n\n|\*\*Code)/s);
-  return match ? match[1].trim() : '';
-}
-
-function isAutoFixable(tool, rule_id) {
-  const fixableTools = ['ruff', 'eslint', 'golangci_lint', 'clippy'];
-  if (!fixableTools.includes(tool)) return false;
-  
-  if (tool === 'ruff') {
-    const fixablePrefixes = ['E', 'W', 'F', 'I', 'C4', 'UP', 'B', 'SIM', 'T20'];
-    return fixablePrefixes.some(p => rule_id.startsWith(p));
-  }
-  return true;
-}
-
-function populateFilters() {
-  const repos = [...new Set(allIssues.map(i => i.repository))].sort();
-  const tools = [...new Set(allIssues.map(i => i.tool))].sort();
-  
-  const repoFilter = document.getElementById('repoFilter');
-  const toolFilter = document.getElementById('toolFilter');
-  
-  repoFilter.innerHTML = '<option value="">All Repositories</option>' + repos.map(r => `<option value="${r}">${r}</option>`).join('');
-  toolFilter.innerHTML = '<option value="">All Tools</option>' + tools.map(t => `<option value="${t}">${t}</option>`).join('');
-}
-
-function renderStats() {
-  const total = allIssues.length;
-  const bySeverity = { critical: 0, high: 0, medium: 0, low: 0, fixed: 0 };
-  let fixable = 0;
-  
-  for (const issue of allIssues) {
-    if (bySeverity.hasOwnProperty(issue.severity)) bySeverity[issue.severity]++;
-    if (issue.fixable) fixable++;
-  }
-  
-  document.getElementById('statTotal').textContent = total;
-  document.getElementById('statCritical').textContent = bySeverity.critical;
-  document.getElementById('statHigh').textContent = bySeverity.high;
-  document.getElementById('statMedium').textContent = bySeverity.medium;
-  document.getElementById('statLow').textContent = bySeverity.low;
-  document.getElementById('statFixed').textContent = bySeverity.fixed;
-  document.getElementById('statFixable').textContent = fixable;
-  document.getElementById('statRepos').textContent = Object.keys(allRepos).length;
-}
-
-function getFilteredIssues() {
-  let filtered = allIssues;
-  
-  const repo = document.getElementById('repoFilter').value;
-  const status = document.getElementById('statusFilter').value;
-  const severity = document.getElementById('severityFilter').value;
-  const tool = document.getElementById('toolFilter').value;
-  const search = document.getElementById('searchInput').value.toLowerCase();
-  
-  if (repo) filtered = filtered.filter(i => i.repository === repo);
-  if (status) filtered = filtered.filter(i => i.state === status);
-  if (severity) filtered = filtered.filter(i => i.severity === severity);
-  if (tool) filtered = filtered.filter(i => i.tool === tool);
-  if (search) {
-    filtered = filtered.filter(i => 
-      i.title?.toLowerCase().includes(search) ||
-      i.file_path?.toLowerCase().includes(search) ||
-      i.rule_id?.toLowerCase().includes(search) ||
-      i.message?.toLowerCase().includes(search)
-    );
-  }
-  
-  return filtered;
-}
-
-function renderIssues() {
-  const filtered = getFilteredIssues();
-  const grid = document.getElementById('issuesGrid');
-  const empty = document.getElementById('issuesEmpty');
-  
-  if (!filtered.length) {
-    grid.innerHTML = '';
-    empty.style.display = 'block';
-    return;
-  }
-  
-  empty.style.display = 'none';
-  grid.innerHTML = filtered.map(issue => `
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div class="issue-title">${escapeHtml(issue.title)}</div>
-          <div class="issue-id">${escapeHtml(issue.identifier || issue.repository + '#' + issue.number)}</div>
-        </div>
-        <span class="badge ${STATE_BADGE[issue.state]||''}">${STATE_LABEL[issue.state]||issue.state}</span>
-      </div>
-      <div class="issue-meta">
-        <span><span class="badge badge-tool">${escapeHtml(issue.tool)}</span></span>
-        <span><span class="badge ${SEV_BADGE[issue.severity]||''}">${escapeHtml(issue.severity)}</span></span>
-        <span>File: ${escapeHtml(issue.file_path)}:${issue.line_number}</span>
-        ${issue.fixable ? '<span><span class="badge" style="background:rgba(163,113,247,0.15);color:var(--purple);border:1px solid var(--purple)">Auto-fixable</span></span>' : ''}
-      </div>
-      <div class="result">${escapeHtml(issue.message)}</div>
-      ${issue.fix_history && issue.fix_history.length ? `
-        <div class="result" style="margin-top:8px;font-size:0.7rem;">
-          Fix attempts: ${issue.fix_history.length}
-          ${issue.fix_history.map(f => `\n${f.timestamp}: ${f.method} - ${f.result}`).join('')}
-        </div>
-      ` : ''}
-    </div>
-  `).join('');
-}
-
-function renderFixes() {
-  const grid = document.getElementById('fixesGrid');
-  const empty = document.getElementById('fixesEmpty');
-  
-  if (!allFixes.length) {
-    grid.innerHTML = '';
-    empty.style.display = 'block';
-    return;
-  }
-  
-  empty.style.display = 'none';
-  const recent = allFixes.slice().reverse().slice(0, 50);
-  grid.innerHTML = recent.map(fix => `
-    <div class="card">
-      <div class="card-header">
-        <div>
-          <div class="issue-title">Fix: ${escapeHtml(fix.issue_title)}</div>
-          <div class="issue-id">${escapeHtml(fix.repository)}#${fix.issue_fingerprint?.slice(0,8)}</div>
-        </div>
-        <span class="badge ${fix.success ? 'badge-done' : 'badge-failed'}">${fix.success ? 'Success' : 'Failed'}</span>
-      </div>
-      <div class="issue-meta">
-        <span>Method: ${escapeHtml(fix.method || 'unknown')}</span>
-        <span>Time: ${new Date(fix.timestamp).toLocaleString()}</span>
-      </div>
-      <div class="result ${fix.success ? 'success' : 'failed'}">${escapeHtml(fix.details || fix.error || '')}</div>
-    </div>
-  `).join('');
-}
-
-function renderRepos() {
-  const grid = document.getElementById('reposGrid');
-  const repoList = Object.values(allRepos).sort((a,b) => b.issues.length - a.issues.length);
-  
-  grid.innerHTML = repoList.map(repo => {
-    const bySeverity = { critical: 0, high: 0, medium: 0, low: 0, fixed: 0 };
-    let fixable = 0;
-    for (const issue of repo.issues) {
-      if (bySeverity.hasOwnProperty(issue.severity)) bySeverity[issue.severity]++;
-      if (issue.fixable) fixable++;
-    }
-    return `
-      <div class="card">
-        <div class="card-header">
-          <div><strong>${escapeHtml(repo.name)}</strong></div>
-          <span class="badge">${repo.issues.length} issues</span>
-        </div>
-        <div class="issue-meta">
-          <span>Critical: ${bySeverity.critical}</span>
-          <span>High: ${bySeverity.high}</span>
-          <span>Medium: ${bySeverity.medium}</span>
-          <span>Low: ${bySeverity.low}</span>
-          <span>Fixed: ${bySeverity.fixed}</span>
-          <span>Auto-fixable: ${fixable}</span>
-        </div>
-        <div>Last scan: ${repo.lastScan ? new Date(repo.lastScan).toLocaleString() : 'Never'}</div>
-      </div>
-    `;
-  }).join('');
-}
-
-function escapeHtml(text) {
-  if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
-
-document.getElementById('repoFilter').addEventListener('change', renderIssues);
-document.getElementById('statusFilter').addEventListener('change', renderIssues);
-document.getElementById('severityFilter').addEventListener('change', renderIssues);
-document.getElementById('toolFilter').addEventListener('change', renderIssues);
-document.getElementById('searchInput').addEventListener('input', renderIssues);
-
-document.querySelectorAll('.tab').forEach(tab => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-    tab.classList.add('active');
-    document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
-  });
-});
-
-load();
-setInterval(load, 30000);
-</script>
+  <div id="app"></div>
 </body>
 </html>
