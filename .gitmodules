@@ -1,0 +1,3 @@
+[submodule "auto-issuez"]
+	path = auto-issuez
+	url = https://github.com/brgjr10/auto-issuez.git
