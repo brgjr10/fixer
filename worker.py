@@ -13,12 +13,21 @@ import json
 import time
 import logging
 import subprocess
+import threading
 from dataclasses import dataclass, field, asdict
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 from pathlib import Path
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
 
 import requests
+
+try:
+    import docker
+    DOCKER_AVAILABLE = True
+except ImportError:
+    DOCKER_AVAILABLE = False
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,6 +38,16 @@ log = logging.getLogger("fixer")
 GITHUB_API = "https://api.github.com"
 STATE_PATH = Path(os.getenv("FIXER_STATE_PATH", "/data/.fixer_state.json"))
 POLL_SECONDS = int(os.getenv("FIXER_POLL_SECONDS", "900"))  # 15 min
+LOG_API_PORT = int(os.getenv("FIXER_LOG_API_PORT", "7679"))
+LOG_API_HOST = os.getenv("FIXER_LOG_API_HOST", "0.0.0.0")
+
+# Container names from docker-compose.yml
+CONTAINER_NAMES = [
+    "fixer-frontend",
+    "fixer-backend",
+    "fixer-auto-issuez",
+    "fixer-bug-hunter-cron",
+]
 
 
 @dataclass
@@ -321,11 +340,168 @@ def process_repo_fixes(owner: str, repo: str, token: str, state: FixerState) -> 
     return state
 
 
+def get_docker_logs(
+    container_name: str,
+    since: Optional[str] = None,
+    until: Optional[str] = None,
+    tail: int = 1000,
+    follow: bool = False,
+) -> list[dict]:
+    """
+    Fetch logs from a Docker container.
+    Returns list of log entries with timestamp, stream (stdout/stderr), and message.
+    """
+    if not DOCKER_AVAILABLE:
+        return [{"error": "Docker SDK not available"}]
+
+    try:
+        client = docker.from_env()
+        container = client.containers.get(container_name)
+    except docker.errors.NotFound:
+        return [{"error": f"Container {container_name} not found"}]
+    except docker.errors.APIError as e:
+        return [{"error": f"Docker API error: {e}"}]
+    except Exception as e:
+        return [{"error": f"Failed to connect to Docker: {e}"}]
+
+    try:
+        # Parse since/until if provided
+        since_ts = None
+        until_ts = None
+        if since:
+            try:
+                since_ts = int(datetime.fromisoformat(since.replace("Z", "+00:00")).timestamp())
+            except ValueError:
+                pass
+        if until:
+            try:
+                until_ts = int(datetime.fromisoformat(until.replace("Z", "+00:00")).timestamp())
+            except ValueError:
+                pass
+
+        logs = container.logs(
+            stdout=True,
+            stderr=True,
+            stream=False,
+            timestamps=True,
+            tail=tail,
+            since=since_ts,
+            until=until_ts,
+        )
+
+        # Parse logs (each line is timestamp + stream + message)
+        entries = []
+        for line in logs.decode("utf-8", errors="replace").splitlines():
+            if not line:
+                continue
+            # Format: 2024-01-01T00:00:00.000000000Z message
+            parts = line.split(" ", 1)
+            if len(parts) == 2:
+                timestamp_str, message = parts
+                # Determine stream from timestamp format or just include both
+                entries.append({
+                    "timestamp": timestamp_str.rstrip("Z"),
+                    "container": container_name,
+                    "message": message,
+                })
+            else:
+                entries.append({
+                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "container": container_name,
+                    "message": line,
+                })
+        return entries
+
+    except Exception as e:
+        return [{"error": f"Failed to fetch logs: {e}"}]
+
+
+def get_all_logs(
+    service: Optional[str] = None,
+    since: Optional[str] = None,
+    until: Optional[str] = None,
+    tail: int = 1000,
+    level: Optional[str] = None,
+) -> list[dict]:
+    """
+    Fetch logs from all fixer containers, with optional filtering.
+    """
+    containers = CONTAINER_NAMES
+    if service:
+        containers = [c for c in containers if service in c]
+
+    all_entries = []
+    for container in containers:
+        entries = get_docker_logs(container, since, until, tail)
+        all_entries.extend(entries)
+
+    # Sort by timestamp
+    all_entries.sort(key=lambda x: x.get("timestamp", ""))
+
+    # Filter by level if specified
+    if level:
+        level = level.lower()
+        all_entries = [e for e in all_entries if level in e.get("message", "").lower()]
+
+    return all_entries
+
+
+class LogAPIHandler(BaseHTTPRequestHandler):
+    """HTTP handler for the log API."""
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/logs":
+            self.handle_logs(parsed.query)
+        elif parsed.path == "/api/health":
+            self.send_json({"status": "ok"})
+        else:
+            self.send_error(404)
+
+    def handle_logs(self, query: str) -> None:
+        params = parse_qs(query)
+
+        service = params.get("service", [None])[0]
+        since = params.get("since", [None])[0]
+        until = params.get("until", [None])[0]
+        level = params.get("level", [None])[0]
+        try:
+            tail = int(params.get("tail", ["1000"])[0])
+        except ValueError:
+            tail = 1000
+
+        logs = get_all_logs(service, since, until, tail, level)
+        self.send_json({"logs": logs, "count": len(logs)})
+
+    def send_json(self, data: dict) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
+    def log_message(self, format: str, *args) -> None:
+        # Suppress default log messages
+        pass
+
+
+def start_log_api() -> HTTPServer:
+    """Start the log API HTTP server in a separate thread."""
+    server = HTTPServer((LOG_API_HOST, LOG_API_PORT), LogAPIHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    log.info(f"Log API started on {LOG_API_HOST}:{LOG_API_PORT}")
+    return server
+
+
 def main(once: bool = False) -> None:
     token = os.getenv("GITHUB_TOKEN")
     if not token:
         log.error("GITHUB_TOKEN not set")
         return
+
+    # Start log API server
+    log_server = start_log_api()
 
     # Get repos to watch (from env or auto-discover)
     repos_env = os.getenv("FIXER_REPOS", "").strip()
@@ -343,22 +519,24 @@ def main(once: bool = False) -> None:
     state = load_state()
     log.info(f"Loaded state: {len(state.processed_issue_ids)} processed, {len(state.fixed_issue_ids)} fixed, {len(state.fix_history)} history entries")
 
-    while True:
-        for repo_spec in repos:
-            try:
-                owner, repo = repo_spec.split("/")
-                state = process_repo_fixes(owner, repo, token, state)
-            except Exception as e:
-                log.error(f"Error processing {repo_spec}: {e}")
+    try:
+        while True:
+            for repo_spec in repos:
+                try:
+                    owner, repo = repo_spec.split("/")
+                    state = process_repo_fixes(owner, repo, token, state)
+                except Exception as e:
+                    log.error(f"Error processing {repo_spec}: {e}")
 
-        if once:
-            break
+            if once:
+                break
 
-        log.info(f"Sleeping {POLL_SECONDS}s...")
-        time.sleep(POLL_SECONDS)
-
-    save_state(state)
-    log.info("Done")
+            log.info(f"Sleeping {POLL_SECONDS}s...")
+            time.sleep(POLL_SECONDS)
+    finally:
+        log_server.shutdown()
+        save_state(state)
+        log.info("Done")
 
 
 if __name__ == "__main__":
