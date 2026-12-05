@@ -1,0 +1,7 @@
+2026-12-04 19:32:54,070 [INFO] Log API started on 0.0.0.0:7679
+2026-12-04 19:32:54,070 [INFO] FIXER_REPOS not set, discovering all accessible repositories...
+2026-12-04 19:32:54,726 [INFO] Fetched 51 accessible repositories from GitHub API
+2026-12-04 19:32:54,727 [INFO] Watching 51 discovered repos
+2026-12-04 19:32:54,727 [INFO] Loaded state: 0 processed, 0 fixed, 0 history entries
+2026-12-04 19:32:55,321 [INFO] Found 28 open issues in brgjr10/fixer
+2026-12-04 19:33:07,157 [INFO] Found 13 open issues in brgjr10/SpotifyConnectLocal
