@@ -1,5 +1,5 @@
-FROM python:3.11-slim
-RUN apt-get update && apt-get install -y git curl nodejs npm rustc cargo && rm -rf /var/lib/apt/lists/*
+FROM python:3.12-alpine
+RUN apk add --no-cache git curl nodejs npm rust cargo bash && rm -rf /var/lib/apt/lists/*
 # Install linters
 RUN pip install --no-cache-dir ruff
 RUN npm install -g eslint
