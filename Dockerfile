@@ -1,4 +1,4 @@
-FROM python:3.12-alpine
+FROM python:3.15-alpine
 RUN apk add --no-cache git curl nodejs npm rust cargo bash && rm -rf /var/lib/apt/lists/*
 # Install linters
 RUN pip install --no-cache-dir ruff
