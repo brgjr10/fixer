@@ -1,6 +1,6 @@
 # Fixer dependencies
 PyGithub>=2.10.0
-PyYAML>=6.0.4
+PyYAML>=6.0.5
 python-dotenv>=1.2.4
 GitPython>=3.2.1
 httpx>=0.29.0
